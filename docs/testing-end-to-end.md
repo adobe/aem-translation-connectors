@@ -116,7 +116,7 @@ Settings are saved in `localStorage`.
 
 | Setting | Default |
 |---|---|
-| Org / Site | `shsteimer` / `da-playground` (Helix 5). Use `source-bus-playground` for Helix 6 |
+| Org / Site | Use a DA test site you own and can write to (Helix 5 or Helix 6). The app's defaults point at the maintainers' test sites. Change them |
 | Gateway URL | `http://localhost:8787` |
 | Dev connector base | `{gateway}/dev/connectors` |
 | Source / target location | `/msm-next-checks/en` / `/msm-next-checks/de` |
@@ -181,7 +181,7 @@ The gateway adds credentials by the manifest's `auth.profile`. The connector nev
 | `api-key-header` | Built. Sets the named header to the key |
 | `bearer-static`, `basic`, `token-exchange`, `oauth-client-credentials`, `oauth-password`, `platform-credential`, `user-session` | Planned. Egress returns `501 auth-profile-unsupported` |
 
-The gateway lists the planned profiles in its connector gateway spec, section 3.5. If your vendor needs one, say so in your issue. New profiles are added to the gateway, never in connector code. Until then, you can run only unit and conformance tests for that connector.
+The planned profiles are `bearer-static`, `basic`, `token-exchange`, `oauth-client-credentials`, `oauth-password`, `platform-credential`, and `user-session`. If your vendor needs one, open an issue. New profiles are added to the gateway, never in connector code. Until then, you can run only unit and conformance tests for that connector.
 
 ## Troubleshooting
 
