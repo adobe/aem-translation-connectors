@@ -140,6 +140,8 @@ The suite checks:
 - Each recorded interaction is used.
 - Each error scenario returns the expected error code.
 
+To run your built bundle in the real sandbox through the gateway, see [Test a connector end to end](../../docs/testing-end-to-end.md).
+
 ## Entry points
 
 - `@adobe/aem-translation-connector-sdk`: contract constants and types, error helpers, and the manifest schema and validator.

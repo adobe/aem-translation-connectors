@@ -49,6 +49,7 @@ A maintainer reviews each pull request. Feedback comes as comments on the pull r
 4. Write `connector.json` and `src/connector.js`. The [SDK README](packages/sdk/README.md) explains the manifest, the module rules, and the build.
 5. Write fixtures from the vendor's API docs, or capture responses from the vendor sandbox.
 6. Pass the conformance suite with `npm test`. Add error scenarios for the vendor's auth, rate-limit, and server errors.
+7. Before you ask for a release, test end to end with the gateway and the test app. See [Test a connector end to end](docs/testing-end-to-end.md).
 
 A connector depends only on `@adobe/aem-translation-connector-sdk`.
 
