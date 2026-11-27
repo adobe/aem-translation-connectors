@@ -2,7 +2,7 @@
 
 How to test a connector with the translation gateway and the loc test app, before it ships.
 
-> **Status: unmerged branches.** The gateway dev environment and the test app are not on `main` yet. Use these branches until they merge.
+> **Status: unmerged branches.** The gateway dev environment and the test app are not on `main` yet. Use these branches until they merge. The test app branch never merges.
 >
 > | Part | Repository | Branch |
 > |---|---|---|
@@ -20,7 +20,7 @@ How to test a connector with the translation gateway and the loc test app, befor
 | Conformance | The built bundle `dist/connector.js` and `dist/connector.json` | `npm run build` | The shipped bundle follows the contract: shape, `state` round trip, error codes, size caps, no banned globals | Always. `npm test` runs it. CI requires it |
 | End to end | Your bundle in the real sandbox, through a local gateway, driven by the test app | Gateway, test app, sealed key, vendor sandbox account | The hash check, the CSP sandbox, host messages, egress rules, credential injection, and the vendor all work together | Before you ask for a release. After any change to `egressHosts`, `auth`, or `options` |
 
-The first two levels are in the [SDK README](../packages/sdk/README.md#test-a-connector). Only the end to end level finds problems in the manifest, the sandbox, or the real vendor API.
+The first two levels are in the [SDK README](../packages/sdk/README.md#test-a-connector). Only the end to end level finds problems with `egressHosts`, `auth`, the sandbox, or the real vendor API.
 
 ## End to end, step by step
 
@@ -40,32 +40,38 @@ You need Node 22 or later, the connectors repo, and clones of the gateway and th
 The gateway builds only a committed state. It never reads your working tree.
 
 1. In your clone of this repo, run `npm install`, `npm run lint`, `npm test`.
-2. Commit your change. Copy the full 40-character SHA (`git rev-parse HEAD`).
+2. Commit your change, including `package-lock.json`. Copy the full 40-character SHA (`git rev-parse HEAD`).
 
 ### 2. Vendor it into a local dev gateway
 
 In the gateway clone (`adobe/da-translate`, branch `gateway`):
 
-1. In `scripts/dev-connectors.json`, add your connector id to `connectors`. Set `sha` to your commit, or pass it on the command line.
-2. Run the vendor script:
+1. Run `npm install`.
+2. Run the vendor script. Pass your connector id, so you do not edit or commit the gateway's pin file:
 
 ```sh
-npm run vendor:dev -- --repo ../aem-translation-connectors --sha <full-sha>
+npm run vendor:dev -- --repo ../aem-translation-connectors --sha <full-sha> --connectors <id>
 ```
 
 | Option | Meaning |
 |---|---|
 | `--repo` | A URL or a local clone. Default is the pin in `scripts/dev-connectors.json` |
 | `--sha` | The full commit SHA. A short SHA is rejected |
+| `--connectors` | `<id>[,<id>]`. The connector ids to build. Default is the list in `scripts/dev-connectors.json` |
 
 The script fetches that commit, runs `npm ci` and the build, and writes `src/dev/vendored/{id}.js` and `src/dev/vendored/index.js`. The generated files hold the manifest, the bundle, and the integrity hash. You do not edit `src/dev/index.js`.
 
 ### 3. Start the gateway
 
-Create a seal key. The file is git-ignored.
+Create a seal key once. The file is git-ignored. If you create `.dev.vars` again, every sealed value fails with `409 secret-invalid`, so seal again.
 
 ```sh
 printf 'SEAL_KEYS={"current":"dev1","keys":{"dev1":"%s"}}\n' "$(openssl rand -base64 32)" > .dev.vars
+```
+
+Start the gateway:
+
+```sh
 npm run dev:local
 ```
 
@@ -80,9 +86,12 @@ curl -i localhost:8787/dev/connectors/<id>/<version>/connector.js
 
 ### 4. Seal a test credential
 
-Use a test site that you can write to. Get an IMS token with `npx github:adobe-rnd/da-auth-helper token`, and export it as `TOKEN`. You need write on `/.da/loc/config/translation.json` of the site.
+Skip this step if you use the test app. Step a seals the credentials and writes the config, and refuses to run if a loc config exists that it did not create. Do this step only to call the gateway by hand, and delete those files yourself afterwards.
+
+Use a test site that you can write to. You need write on `/.da/loc/config/translation.json` of the site. Get an IMS token. The helper caches it in `~/.aem/da-token.json` (`access_token`), and you can use that file as `DA_TOKEN_FILE`.
 
 ```sh
+export TOKEN="$(npx github:adobe-rnd/da-auth-helper token)"
 curl -X POST localhost:8787/seal \
   -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"org":"ORG","target":{"site":"SITE"},"connector":"<id>","field":"<credential name>","value":"<your sandbox key>"}'
@@ -99,8 +108,6 @@ The site also needs `/.da/loc/config/locations.json` with a target location, for
 
 A sealed value works only for the site whose file holds it. Never commit a sealed value or a key.
 
-You can skip this step when you use the test app. Step a seals each credential and writes the config rows for the connector in the app settings.
-
 ### 5. Run the test app
 
 Two ways to run it.
@@ -108,7 +115,7 @@ Two ways to run it.
 | Way | Covers | How |
 |---|---|---|
 | In da.live | Steps a to h | Open `https://da.live/app/adobe-rnd/aem-apps/tools/apps/loc-test/loc-test?ref=loc-test-app`. Sign in first. Check the settings. Run the steps in order |
-| Node runner | Steps a, b, d, h only. No browser, so no sandbox | `DA_TOKEN_FILE=<json with access_token> SITE=org/site GATEWAY=http://localhost:8787 node tools/apps/loc-test/e2e/run-node.mjs [--no-cleanup]` from the `aem-apps` clone. It needs linkedom from the da-tools worktree (`DA_TOOLS`) |
+| Node runner | Steps a, b, d, h only. No browser, so no sandbox | `DA_TOKEN_FILE=<json with access_token> SITE=org/site GATEWAY=http://localhost:8787 node tools/apps/loc-test/e2e/run-node.mjs [--no-cleanup]` from the `aem-apps` clone. Set `DA_TOOLS` to the root of your `adobe/da-tools` clone (branch `translation-core`) after `npm install` there. Always set `SITE`. The default is a maintainers' test site |
 
 Chrome may ask to allow access to the local network. Allow it.
 
@@ -116,7 +123,7 @@ Settings are saved in `localStorage`.
 
 | Setting | Default |
 |---|---|
-| Org / Site | Use a DA test site you own and can write to (Helix 5 or Helix 6). The app's defaults point at the maintainers' test sites. Change them |
+| Org / Site | Use a DA test site you own and can write to (Helix 5 or Helix 6). The app's defaults point at the maintainers' test sites. Change them. Org, site, and connector id must match `[a-z0-9-]+` |
 | Gateway URL | `http://localhost:8787` |
 | Dev connector base | `{gateway}/dev/connectors` |
 | Source / target location | `/msm-next-checks/en` / `/msm-next-checks/de` |
@@ -127,9 +134,9 @@ Settings are saved in `localStorage`.
 
 To test your connector, set its id, options, and credentials. The connector must be vendored in the gateway. The app never saves credential values in `localStorage`. It clears them after step a succeeds, so enter them again before each step a. Run step h before you switch to another connector.
 
-Locations must stay under `/msm-next-checks/`. The app accepts only `http://localhost`, `http://127.0.0.1`, or an allowlisted `https` gateway host.
+Locations must stay under `/msm-next-checks/`. The app accepts only `http://localhost`, `http://127.0.0.1`, or an allowlisted `https` gateway host. No https host is allowlisted yet, so use a local gateway.
 
-The Node runner and the Playwright test read `LOC_TEST_CONNECTOR`, `LOC_TEST_OPTIONS`, and `LOC_TEST_CREDENTIALS`, in the same formats as the settings. The Node runner never prints credential values. A Playwright test in `tools/apps/loc-test/e2e/` drives steps a to h in a headed browser. See the app README for its other variables.
+The Node runner and the Playwright test read `LOC_TEST_CONNECTOR`, `LOC_TEST_OPTIONS`, and `LOC_TEST_CREDENTIALS`, in the same formats as the settings. The Node runner never prints credential values. A Playwright test in `tools/apps/loc-test/e2e/` drives steps a to h in a headed browser. The test skips unless `LOC_TEST_PROFILE`, `LOC_TEST_ORG`, `LOC_TEST_SITE`, and `LOC_TEST_GATEWAY` are set. For the other variables, see the [app README](https://github.com/adobe-rnd/aem-apps/blob/loc-test-app/tools/apps/loc-test/README.md) and the [gateway README](https://github.com/adobe/da-translate/blob/gateway/README.md).
 
 ### 6. What each step proves
 
@@ -170,7 +177,7 @@ The stub implements only the sample connector's vendor API. Your connector's req
 1. A sandbox account with the vendor, and an API key for it.
 2. The key sealed as in step 4, for the credential name in your manifest.
 3. Every vendor host in `egressHosts`. The gateway refuses any other host with `403 egress-denied`. List vendor API hosts only, never shared hosting or a CDN.
-4. Fixtures from the sandbox that you remove all credentials, tokens, and customer content from.
+4. Fixtures captured from the sandbox, with all credentials, tokens, and customer content removed.
 
 ### Auth profiles
 
@@ -181,7 +188,7 @@ The gateway adds credentials by the manifest's `auth.profile`. The connector nev
 | `api-key-header` | Built. Sets the named header to the key |
 | `bearer-static`, `basic`, `token-exchange`, `oauth-client-credentials`, `oauth-password`, `platform-credential`, `user-session` | Planned. Egress returns `501 auth-profile-unsupported` |
 
-The planned profiles are `bearer-static`, `basic`, `token-exchange`, `oauth-client-credentials`, `oauth-password`, `platform-credential`, and `user-session`. If your vendor needs one, open an issue. New profiles are added to the gateway, never in connector code. Until then, you can run only unit and conformance tests for that connector.
+If your vendor needs one, open an issue. New profiles are added to the gateway, never in connector code. Until then, you can run only unit and conformance tests for that connector.
 
 ## Troubleshooting
 
@@ -189,34 +196,36 @@ Gateway errors have the body `{ "error": "<code>", "message": "..." }`. The core
 
 | Error | Likely cause | Check |
 |---|---|---|
-| `400 invalid-request` | A malformed body, a location path with `..` or `%`, or more than 50 locations | The scope that your caller sends |
+| `400 invalid-request` | A malformed body, a location path that is not a clean absolute path, more than 50 locations, or a credential `field` that the manifest does not declare | The scope that your caller sends, and the `field` names in `connector.json` |
 | `401 unauthenticated` | No token, or it expired | Get a new token |
 | `403 forbidden-target` | The user lacks write on a target location | Your DA permissions on the target path |
 | `403 scope-invalid` | A location is not a target location | `locations.json` has a row with a `source` for it |
 | `403 scope-required` | `scope.locations` is empty | The call must name at least one target location |
-| `403 connector-not-allowed` | The id is not in the site's `connectors` tab, or the gateway has no package for it | The `connectors` tab, and that `vendor:dev` ran for your id and the gateway restarted |
-| `403 egress-denied` | The URL is not `https`, or its host is not in `egressHosts` | `egressHosts` in `connector.json`. Rebuild and vendor again |
+| `403 connector-not-allowed` | The id is not in the site's `connectors` tab, the site has no `translation.json`, or the gateway has no package for the id | The `connectors` tab, and that `vendor:dev` ran for your id and the gateway restarted |
+| `403 egress-denied` | The URL is not `https`, has credentials or a custom port, has an IP address as host, or its host is not in `egressHosts` | `egressHosts` in `connector.json`. Rebuild and vendor again |
 | `403 translation-config-unreadable` / `translation-config-invalid` | You cannot read the config, or a `use` pointer is chained or names an unknown site | `translation.json` and any `use` row |
+| `403 forbidden-config` | You lack write on `/.da/loc/config/translation.json` (seal) | Your DA permissions on that file |
+| `404 translation-config-not-found` | `/credential-health` (step b) found no translation config | `/.da/loc/config/translation.json` exists on the site |
 | `403 connector-disabled` | The version is on the operator kill switch | Ask the gateway operator |
 | `409 secret-missing` | A required credential is not set | The `credentials` tab has a row for each required `credentials` name |
-| `409 secret-key-retired` / `secret-invalid` | The value was sealed with an old key, or for another site, or is malformed | Seal it again for this site with the current key. Check `.dev.vars` did not change |
+| `409 secret-key-retired` / `secret-invalid` | The value was sealed with an old key, or for another site, or is malformed | Seal it again for this site with the current key. If you made `.dev.vars` again, seal again (`secret-invalid`) |
 | `413 payload-too-large` | A request or response is over 10 MB | Split the batch |
 | `429 rate-limited` | Too many calls for the org and connector | Wait for `Retry-After` |
 | `501 auth-profile-unsupported` | The manifest uses a planned profile | See the table above |
 | `502 vendor-unreachable`, `504 vendor-timeout` | The vendor host did not answer in time | The vendor sandbox status, and your network |
-| `502 backend-error` | DA or AEM admin returned an unexpected status | You are on VPN if the site needs it, and the site exists |
+| `502 backend-error` | DA or AEM admin returned an unexpected status | The org and site exist and are spelled correctly. `admin.da.live`, `admin.hlx.page`, and `api.aem.live` are reachable |
 | `500 seal-keys-unavailable` | The gateway has no `SEAL_KEYS` | `.dev.vars` exists and the worker was restarted |
+| `500 internal-error` | A gateway bug | The gateway log. Report it with the request |
 
 ### Sandbox and bundle problems
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| The sandbox refuses to run the bundle, or the call fails at load | Integrity mismatch. The `sha384` in the manifest does not match the bytes. The host loads the entry with a `<script integrity>` attribute, so the browser runs only verified bytes | Rebuild with `npm run build`, commit, and run `vendor:dev` again with the new SHA. Do not edit `dist/` or the vendored file by hand |
+| The sandbox refuses to run the bundle, or the call fails at load | Integrity mismatch. The browser runs only bytes that match the `sha384` in the manifest. The manifest is stale (cached for 60 s after a re-vendor), or someone edited the vendored file | Wait 60 s and reload. Run `vendor:dev` again. Don't edit `src/dev/vendored/` by hand |
 | The entry does not load, or `/dev/connectors/...` returns 404 | Wrong `{id}` or `{version}`, or a stale vendored file | Copy the `version` from `GET /connectors`. Restart the gateway |
 | The call fails with a network error in the browser | The gateway is not running, or Chrome blocked local network access | Check `http://localhost:8787/connectors`. Allow the prompt |
-| `fetch is not defined`, `window is not defined`, or a build error about a banned global | The sandbox has no network, DOM, timers, or storage | Remove the call. The build and the conformance suite also fail on these |
-| The call times out | A connector call takes over 30 s in the browser | Make each call short. Vendor work is submit, then poll |
-| Your bundle has `import` statements | The entry must be one self-contained file. Sub-imports are not integrity-checked | Bundle all code with the SDK build |
+| `fetch is not defined`, `window is not defined`, or a build error about a banned global or an import | The sandbox has no network, DOM, timers, or storage, and the entry must be one self-contained file | Remove the call or the import. The build and the conformance suite also fail on these |
+| The call times out | A call is too slow | Each call must finish in 15 s. The browser host stops it at 30 s. Vendor work is submit, then poll |
 
 The sandbox is an iframe with `sandbox="allow-scripts"` and an opaque origin. Its CSP is `default-src 'none'`, and it allows scripts only from the one connector version path. So a connector has:
 
