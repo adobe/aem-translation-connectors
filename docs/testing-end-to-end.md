@@ -46,19 +46,19 @@ The gateway builds only a committed state. It never reads your working tree.
 
 In the gateway clone (`adobe/da-translate`, branch `gateway`):
 
+1. In `scripts/dev-connectors.json`, add your connector id to `connectors`. Set `sha` to your commit, or pass it on the command line.
+2. Run the vendor script:
+
 ```sh
-npm run vendor:dev -- --repo ../aem-translation-connectors --sha <full-sha> --connectors <id>
+npm run vendor:dev -- --repo ../aem-translation-connectors --sha <full-sha>
 ```
 
 | Option | Meaning |
 |---|---|
 | `--repo` | A URL or a local clone. Default is the pin in `scripts/dev-connectors.json` |
 | `--sha` | The full commit SHA. A short SHA is rejected |
-| `--connectors` | Comma-separated connector ids. Default is the pin's list, which is `sample` |
 
-The script fetches that commit, runs `npm ci` and the build, and writes `src/dev/vendored/{id}.js`. The generated file holds the manifest, the bundle, and the integrity hash.
-
-For an id other than `sample`, also add the id to `connectors` in `scripts/dev-connectors.json` and import the vendored file in `src/dev/index.js`. The gateway README says to do both.
+The script fetches that commit, runs `npm ci` and the build, and writes `src/dev/vendored/{id}.js` and `src/dev/vendored/index.js`. The generated files hold the manifest, the bundle, and the integrity hash. You do not edit `src/dev/index.js`.
 
 ### 3. Start the gateway
 
@@ -69,7 +69,7 @@ printf 'SEAL_KEYS={"current":"dev1","keys":{"dev1":"%s"}}\n' "$(openssl rand -ba
 npm run dev:local
 ```
 
-The gateway listens on `http://localhost:8787`. Check it:
+If the gateway is already running, restart it after `vendor:dev`. The gateway listens on `http://localhost:8787`. Check it:
 
 ```sh
 curl localhost:8787/connectors
@@ -99,7 +99,7 @@ The site also needs `/.da/loc/config/locations.json` with a target location, for
 
 A sealed value works only for the site whose file holds it. Never commit a sealed value or a key.
 
-The test app writes these config files for the `sample` connector in step a. For your own connector, write them yourself as above, or change the fixture in the test app.
+You can skip this step when you use the test app. Step a seals each credential and writes the config rows for the connector in the app settings.
 
 ### 5. Run the test app
 
@@ -121,16 +121,21 @@ Settings are saved in `localStorage`.
 | Dev connector base | `{gateway}/dev/connectors` |
 | Source / target location | `/msm-next-checks/en` / `/msm-next-checks/de` |
 | Source / target language | `en` / `de` |
+| Connector id | `sample`. One connector only. Routing is `*` to it |
+| Connector options | A JSON object, default `{"project":"demo"}`. Becomes the `options` rows |
+| Credentials | A JSON list of `{field, value}`, default `[{"field":"apiKey","value":"fake-api-key"}]`. Step a seals each one through the gateway and writes only the sealed value |
+
+To test your connector, set its id, options, and credentials. The connector must be vendored in the gateway. The app never saves credential values in `localStorage`. It clears them after step a succeeds, so enter them again before each step a. Run step h before you switch to another connector.
 
 Locations must stay under `/msm-next-checks/`. The app accepts only `http://localhost`, `http://127.0.0.1`, or an allowlisted `https` gateway host.
 
-A Playwright test in `tools/apps/loc-test/e2e/` drives steps a to h in a headed browser. See the app README for its variables.
+The Node runner and the Playwright test read `LOC_TEST_CONNECTOR`, `LOC_TEST_OPTIONS`, and `LOC_TEST_CREDENTIALS`, in the same formats as the settings. The Node runner never prints credential values. A Playwright test in `tools/apps/loc-test/e2e/` drives steps a to h in a headed browser. See the app README for its other variables.
 
 ### 6. What each step proves
 
 | Step | Proves |
 |---|---|
-| a. Set up test config | You can seal a key, write the config, and write a source page. It refuses to write if a loc config exists without the test marker |
+| a. Set up test config | You can seal each credential, write the config, and write a source page. It refuses to write if a loc config exists without the test marker |
 | b. Load config + tree | The config is valid, the target location has a source, and the credential shows as set |
 | c. Test connection | The sandbox loads your bundle, the hash matches, and `languages` goes through the gateway to the vendor |
 | d. Status | The target page is `not-created` before any job |
@@ -147,8 +152,7 @@ Step c is the best first check for a new connector. It exercises the whole path 
 
 - Run step h in the app. It deletes everything it wrote under `/msm-next-checks/` and the loc files for that folder.
 - If you used the Node runner with `--no-cleanup`, run it again without that flag.
-- The sealed key lives in the site's `translation.json`. Step h removes the config files only when the marker is present. Check the file by hand if you sealed a real key.
-- To drop your build from the gateway, restore `src/dev/vendored/{id}.js` with `git checkout`. Delete `.dev.vars` when you finish.
+- Run step h before you switch to another connector or set of credentials.
 
 ## Real vendor sandbox or the stub
 
@@ -196,7 +200,7 @@ Gateway errors have the body `{ "error": "<code>", "message": "..." }`. The core
 | `403 connector-disabled` | The version is on the operator kill switch | Ask the gateway operator |
 | `409 secret-missing` | A required credential is not set | The `credentials` tab has a row for each required `credentials` name |
 | `409 secret-key-retired` / `secret-invalid` | The value was sealed with an old key, or for another site, or is malformed | Seal it again for this site with the current key. Check `.dev.vars` did not change |
-| `413 payload-too-large` | A request or response is over 10 MB | Split the batch. Lower `maxBatchBytes` |
+| `413 payload-too-large` | A request or response is over 10 MB | Split the batch |
 | `429 rate-limited` | Too many calls for the org and connector | Wait for `Retry-After` |
 | `501 auth-profile-unsupported` | The manifest uses a planned profile | See the table above |
 | `502 vendor-unreachable`, `504 vendor-timeout` | The vendor host did not answer in time | The vendor sandbox status, and your network |
