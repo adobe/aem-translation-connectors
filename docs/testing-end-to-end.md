@@ -10,6 +10,8 @@ How to test a connector with the translation gateway and the loc test app, befor
 > | Loc test app | `adobe-rnd/aem-apps` | `loc-test-app` |
 > | Translation core (the browser host that runs connectors) | `adobe/da-tools` | `translation-core` |
 >
+> `adobe/da-translate` is a private repository. The dev gateway is Adobe-internal for now. External contributors can run the unit tests and the conformance suite, and should ask a maintainer in their pull request to run the end-to-end check. Adobe teams with access can run all levels. `adobe-rnd/aem-apps` and `adobe/da-tools` are public.
+>
 > Names and paths below follow those branches. Check them again after a merge.
 
 ## Three levels of testing
@@ -136,7 +138,7 @@ To test your connector, set its id, options, and credentials. The connector must
 
 Locations must stay under `/msm-next-checks/`. The app accepts only `http://localhost`, `http://127.0.0.1`, or an allowlisted `https` gateway host. No https host is allowlisted yet, so use a local gateway.
 
-The Node runner and the Playwright test read `LOC_TEST_CONNECTOR`, `LOC_TEST_OPTIONS`, and `LOC_TEST_CREDENTIALS`, in the same formats as the settings. The Node runner never prints credential values. A Playwright test in `tools/apps/loc-test/e2e/` drives steps a to h in a headed browser. The test skips unless `LOC_TEST_PROFILE`, `LOC_TEST_ORG`, `LOC_TEST_SITE`, and `LOC_TEST_GATEWAY` are set. For the other variables, see the [app README](https://github.com/adobe-rnd/aem-apps/blob/loc-test-app/tools/apps/loc-test/README.md) and the [gateway README](https://github.com/adobe/da-translate/blob/gateway/README.md).
+The Node runner and the Playwright test read `LOC_TEST_CONNECTOR`, `LOC_TEST_OPTIONS`, and `LOC_TEST_CREDENTIALS`, in the same formats as the settings. The Node runner never prints credential values. A Playwright test in `tools/apps/loc-test/e2e/` drives steps a to h in a headed browser. The test skips unless `LOC_TEST_PROFILE`, `LOC_TEST_ORG`, `LOC_TEST_SITE`, and `LOC_TEST_GATEWAY` are set. For the other variables, see the [app README](https://github.com/adobe-rnd/aem-apps/blob/loc-test-app/tools/apps/loc-test/README.md) and the README in the gateway repo (`adobe/da-translate`, branch `gateway`, section "Dev environment").
 
 ### 6. What each step proves
 
@@ -237,6 +239,7 @@ The sandbox is an iframe with `sandbox="allow-scripts"` and an opaque origin. It
 
 | Limit | Detail |
 |---|---|
+| Adobe-internal gateway | `adobe/da-translate` is private. External contributors run unit tests and the conformance suite, and ask a maintainer in their pull request to run the end-to-end check. Adobe teams with access run all levels |
 | Local only | The dev gateway runs with `wrangler dev --env dev --local` on your machine. A deployed dev environment needs a real `STUB_KV` namespace id, which is a placeholder today |
 | Unmerged branches | The gateway dev environment (`adobe/da-translate` `gateway`), the test app (`adobe-rnd/aem-apps` `loc-test-app`, which never merges to `main`), and core (`adobe/da-tools` `translation-core`) |
 | Not on npm | Connectors are not published yet. The browser host loads dev builds from the gateway with a dev base URL, not from jsDelivr. A production page never sets a dev base URL |
