@@ -21,8 +21,11 @@ const manifest = {
   name: 'Demo',
   sdkVersion: 1,
   egressHosts: ['api.example.com'],
-  credentials: [{ name: 'apiKey', required: true }],
-  auth: { profile: 'api-key-header', header: 'x-api-key', credential: 'apiKey' },
+  auth: {
+    profile: 'api-key-header',
+    header: 'x-api-key',
+    credentials: [{ name: 'apiKey', required: true }],
+  },
   options: { type: 'object' },
   capabilities: {
     cancel: true, maxBatchItems: 10, maxBatchBytes: 100_000, formats: ['html'],

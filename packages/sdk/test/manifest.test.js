@@ -19,8 +19,11 @@ function manifest(overrides = {}) {
     name: 'Sample',
     sdkVersion: 1,
     egressHosts: ['api.example.com'],
-    credentials: [{ name: 'apiKey', required: true }],
-    auth: { profile: 'api-key-header', header: 'X-Api-Key', credential: 'apiKey' },
+    auth: {
+      profile: 'api-key-header',
+      header: 'X-Api-Key',
+      credentials: [{ name: 'apiKey', required: true }],
+    },
     options: { type: 'object', properties: { project: { type: 'string' } } },
     capabilities: {
       cancel: false, maxBatchItems: 50, maxBatchBytes: 1_000_000, formats: ['html'],
@@ -63,6 +66,56 @@ describe('validateManifest', () => {
 
   it('rejects an unknown auth profile', () => {
     assert.strictEqual(validateManifest(manifest({ auth: { profile: 'magic' } })).valid, false);
+  });
+
+  it('rejects unknown auth fields', () => {
+    const auth = { ...manifest().auth, credential: 'apiKey' };
+    assert.deepStrictEqual(validateManifest(manifest({ auth })).errors, [
+      '/auth must NOT have additional properties',
+    ]);
+  });
+
+  it('requires a header and one credential for api-key-header', () => {
+    assert.deepStrictEqual(validateManifest(manifest({ auth: { profile: 'api-key-header' } })).errors, [
+      "/auth must have required property 'credentials'",
+      "/auth must have required property 'header'",
+    ]);
+    const credentials = [{ name: 'a' }, { name: 'b' }];
+    const auth = { ...manifest().auth, credentials };
+    assert.deepStrictEqual(validateManifest(manifest({ auth })).errors, [
+      '/auth/credentials must NOT have more than 1 items',
+    ]);
+  });
+
+  it('requires two credentials for basic', () => {
+    const auth = { profile: 'basic', credentials: [{ name: 'user' }] };
+    assert.deepStrictEqual(validateManifest(manifest({ auth })).errors, [
+      '/auth/credentials must NOT have fewer than 2 items',
+    ]);
+    auth.credentials.push({ name: 'password' });
+    assert.strictEqual(validateManifest(manifest({ auth })).valid, true);
+  });
+
+  it('requires an https tokenUrl for token profiles', () => {
+    ['token-exchange', 'oauth-client-credentials', 'oauth-password'].forEach((profile) => {
+      const credentials = [{ name: 'id' }, { name: 'secret' }];
+      const missing = validateManifest(manifest({ auth: { profile, credentials } })).errors;
+      assert.deepStrictEqual(missing, ["/auth must have required property 'tokenUrl'"], profile);
+      const http = { profile, credentials, tokenUrl: 'http://auth.example.com/token' };
+      assert.strictEqual(validateManifest(manifest({ auth: http })).valid, false, profile);
+      const auth = { profile, credentials, tokenUrl: 'https://auth.example.com/token' };
+      assert.strictEqual(validateManifest(manifest({ auth })).valid, true, profile);
+    });
+  });
+
+  it('rejects credentials for profiles that take none', () => {
+    ['platform-credential', 'user-session'].forEach((profile) => {
+      assert.strictEqual(validateManifest(manifest({ auth: { profile } })).valid, true, profile);
+      const auth = { profile, credentials: [{ name: 'key' }] };
+      assert.deepStrictEqual(validateManifest(manifest({ auth })).errors, [
+        '/auth/credentials must NOT have more than 0 items',
+      ], profile);
+    });
   });
 
   it('accepts wildcard hosts and rejects URLs, ports, and bare wildcards', () => {

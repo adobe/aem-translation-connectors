@@ -51,8 +51,7 @@ const MANIFEST = {
   id: 'tmp',
   name: 'Tmp',
   egressHosts: ['api.example.com'],
-  credentials: [],
-  auth: { profile: 'bearer-static', credential: 'token' },
+  auth: { profile: 'bearer-static', credentials: [{ name: 'token', required: true }] },
   options: { type: 'object' },
   capabilities: {
     cancel: false, maxBatchItems: 5, maxBatchBytes: 1000, formats: ['html'],

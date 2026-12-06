@@ -2,8 +2,11 @@
   "id": "sample",
   "name": "Sample",
   "egressHosts": ["api.sample.example.com"],
-  "credentials": [{ "name": "apiKey", "required": true }],
-  "auth": { "profile": "api-key-header", "header": "x-api-key", "credential": "apiKey" },
+  "auth": {
+    "profile": "api-key-header",
+    "header": "x-api-key",
+    "credentials": [{ "name": "apiKey", "required": true }]
+  },
   "options": {
     "type": "object",
     "properties": {

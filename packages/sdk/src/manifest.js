@@ -40,11 +40,49 @@ const namedFields = {
 
 const jsonSchema = { type: 'object' };
 
+const httpsUrl = { type: 'string', pattern: '^https://[^\\s]+$' };
+
+function forProfiles(profiles, then) {
+  return { if: { properties: { profile: { enum: profiles } } }, then };
+}
+
+const auth = {
+  type: 'object',
+  required: ['profile'],
+  additionalProperties: false,
+  properties: {
+    profile: { enum: [...AUTH_PROFILES] },
+    credentials: { ...namedFields, minItems: 1 },
+    header: { type: 'string', pattern: '^[A-Za-z0-9-]+$' },
+    tokenUrl: httpsUrl,
+    authorizeUrl: { type: 'string', minLength: 1 },
+  },
+  allOf: [
+    forProfiles(['api-key-header'], {
+      required: ['credentials', 'header'],
+      properties: { credentials: { maxItems: 1 } },
+    }),
+    forProfiles(['bearer-static'], {
+      required: ['credentials'],
+      properties: { credentials: { maxItems: 1 } },
+    }),
+    forProfiles(['basic'], {
+      required: ['credentials'],
+      properties: { credentials: { minItems: 2, maxItems: 2 } },
+    }),
+    forProfiles(['token-exchange', 'oauth-client-credentials', 'oauth-password'], {
+      required: ['credentials', 'tokenUrl'],
+    }),
+    forProfiles(['platform-credential', 'user-session'], {
+      properties: { credentials: { maxItems: 0 } },
+    }),
+  ],
+};
+
 export const MANIFEST_SCHEMA = Object.freeze({
   $id: 'https://github.com/adobe/aem-translation-connectors/connector.schema.json',
   type: 'object',
-  required: ['id', 'name', 'sdkVersion', 'egressHosts', 'credentials', 'auth',
-    'options', 'capabilities'],
+  required: ['id', 'name', 'sdkVersion', 'egressHosts', 'auth', 'options', 'capabilities'],
   additionalProperties: false,
   properties: {
     id: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]*$' },
@@ -54,14 +92,7 @@ export const MANIFEST_SCHEMA = Object.freeze({
     integrity: { type: 'string', pattern: '^sha384-[A-Za-z0-9+/]{64}$' },
     egressHosts: hostList,
     signedUrlHosts: hostList,
-    credentials: namedFields,
-    auth: {
-      type: 'object',
-      required: ['profile'],
-      properties: {
-        profile: { enum: [...AUTH_PROFILES] },
-      },
-    },
+    auth,
     options: jsonSchema,
     capabilities: {
       type: 'object',
@@ -94,7 +125,9 @@ const validateShape = ajv.compile(MANIFEST_SCHEMA);
 const schemaChecker = new Ajv({ allErrors: true });
 
 function formatErrors(errors) {
-  return errors.map(({ instancePath, message }) => `${instancePath || '/'} ${message}`);
+  return errors
+    .filter(({ keyword }) => keyword !== 'if')
+    .map(({ instancePath, message }) => `${instancePath || '/'} ${message}`);
 }
 
 /**
