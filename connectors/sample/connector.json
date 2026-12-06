@@ -1,17 +1,11 @@
 {
   "id": "sample",
   "name": "Sample",
-  "contract": 1,
-  "entry": "connector.js",
   "egressHosts": ["api.sample.example.com"],
-  "credentials": [{ "name": "apiKey", "required": true }],
-  "auth": { "profile": "api-key-header", "header": "x-api-key", "credential": "apiKey" },
-  "options": {
-    "type": "object",
-    "properties": {
-      "project": { "type": "string", "description": "Vendor project that receives the jobs." }
-    },
-    "required": ["project"]
+  "auth": {
+    "profile": "api-key-header",
+    "header": "x-api-key",
+    "credentials": [{ "name": "apiKey", "required": true }]
   },
   "capabilities": {
     "cancel": true,

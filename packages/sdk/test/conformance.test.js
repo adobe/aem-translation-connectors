@@ -19,11 +19,13 @@ const HTML = '<p>The full content of the page to translate.</p>';
 const manifest = {
   id: 'demo',
   name: 'Demo',
-  contract: 1,
-  entry: 'connector.js',
+  sdkContractVersion: 1,
   egressHosts: ['api.example.com'],
-  credentials: [{ name: 'apiKey', required: true }],
-  auth: { profile: 'api-key-header', header: 'x-api-key', credential: 'apiKey' },
+  auth: {
+    profile: 'api-key-header',
+    header: 'x-api-key',
+    credentials: [{ name: 'apiKey', required: true }],
+  },
   options: { type: 'object' },
   capabilities: {
     cancel: true, maxBatchItems: 10, maxBatchBytes: 100_000, formats: ['html'],
@@ -216,10 +218,10 @@ describe('conformance', () => {
 
   it('fails the module checks for a bad manifest and banned globals', async () => {
     const results = await run({
-      manifest: { ...manifest, id: undefined, contract: 2 },
+      manifest: { ...manifest, id: undefined, sdkContractVersion: 2 },
       entry: new URL('../src/testing/fake-host.js', import.meta.url),
     });
-    assert.match(results['module > has a valid manifest'], /contract must be equal to constant/);
+    assert.match(results['module > has a valid manifest'], /sdkContractVersion must be equal to constant/);
     assert.match(results['module > uses no banned globals'], /import of "node:fs\/promises"/);
   });
 

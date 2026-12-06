@@ -46,7 +46,7 @@ A maintainer reviews each pull request. Feedback comes as comments on the pull r
 1. Open an issue for the vendor. Link the vendor's API docs.
 2. Copy `connectors/sample` to `connectors/<id>`. The id is lowercase, with letters, digits, and dashes.
 3. Rename the package to `@adobe/aem-translation-connector-<id>`.
-4. Write `connector.json` and `src/connector.js`. The [SDK README](packages/sdk/README.md) explains the manifest, the module rules, and the build.
+4. Write `connector.json`, `src/connector.js`, and the option schemas in `src/options.js` and `src/submit-options.js` when the connector has options. The [SDK README](packages/sdk/README.md) explains the manifest, the module rules, and the build.
 5. Write fixtures from the vendor's API docs, or capture responses from the vendor sandbox.
 6. Pass the conformance suite with `npm test`. Add error scenarios for the vendor's auth, rate-limit, and server errors.
 
