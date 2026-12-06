@@ -8,6 +8,7 @@ Each connector is a single ES module that implements the connector contract. The
 
 - `packages/sdk`: the contract, the connector build, a fake host for tests, and the conformance suite. See its [README](packages/sdk/README.md) to write a connector.
 - `connectors/{id}`: one folder per connector. [`connectors/sample`](connectors/sample) is the example to copy.
+- `docs`: the [connector guide](docs/connector-guide.md) for adding a connector, review rules, and versioning.
 
 ## Development
 
