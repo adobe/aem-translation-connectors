@@ -151,6 +151,21 @@ describe('buildConnector', () => {
     assert.deepStrictEqual(await readdir(join(dir, 'dist')), ['connector.js', 'connector.json']);
   });
 
+  it('loads two schema files with the same bundled code', async () => {
+    const shared = "export { default } from './shared.js';\n";
+    await makeConnector(dir, { options: shared, submitOptions: shared });
+    await writeFile(join(dir, 'src', 'shared.js'), "export default { type: 'object', title: 'shared' };\n");
+    const { manifest } = await buildConnector({ dir });
+    assert.strictEqual(manifest.options.title, 'shared');
+    assert.strictEqual(manifest.submitOptions.title, 'shared');
+  });
+
+  it('runs concurrent builds of one connector', async () => {
+    await makeConnector(dir, { options: "export default { type: 'object', title: 'same' };\n" });
+    const builds = await Promise.all(Array.from({ length: 20 }, () => buildConnector({ dir })));
+    builds.forEach(({ manifest }) => assert.strictEqual(manifest.options.title, 'same'));
+  });
+
   it('bundles local imports of a schema file', async () => {
     await makeConnector(dir, {
       options: "import { project } from './fields.js';\nexport default { type: 'object', properties: { project } };\n",

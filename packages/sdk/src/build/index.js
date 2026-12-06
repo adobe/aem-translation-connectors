@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   access, mkdir, readFile, rm, writeFile,
 } from 'node:fs/promises';
@@ -63,8 +63,7 @@ async function importFresh(dir, file) {
     logLevel: 'silent',
   });
   const [output] = result.outputFiles;
-  const hash = createHash('sha256').update(output.contents).digest('hex').slice(0, 16);
-  const temp = join(dir, 'dist', `.schema-${hash}.mjs`);
+  const temp = join(dir, 'dist', `.schema-${randomUUID()}.mjs`);
   await mkdir(dirname(temp), { recursive: true });
   await writeFile(temp, output.contents);
   try {
