@@ -64,14 +64,6 @@ export default {
 };
 ```
 
-A schema can also come from a library that implements [Standard JSON Schema](https://standardschema.dev/json-schema), such as zod 4.2 or later. Add the library as a dev dependency:
-
-```js
-import { z } from 'zod';
-
-export default z.object({ project: z.string() });
-```
-
 The build writes both schemas into `dist/connector.json` as plain JSON Schema. The schema files are not part of the connector bundle.
 
 ### Module

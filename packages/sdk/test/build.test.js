@@ -170,17 +170,6 @@ describe('buildConnector', () => {
     assert.strictEqual((await buildConnector({ dir })).manifest.options.title, 'second');
   });
 
-  it('converts a Standard JSON Schema export to draft-07 JSON Schema', async () => {
-    await makeConnector(dir, {
-      options: `export default { '~standard': { version: 1, vendor: 'x', jsonSchema: {
-        input: ({ target }) => ({ type: 'object', title: target }),
-        output: () => ({ type: 'string' }),
-      } } };\n`,
-    });
-    const { manifest } = await buildConnector({ dir });
-    assert.deepStrictEqual(manifest.options, { type: 'object', title: 'draft-07' });
-  });
-
   it('refuses schemas in connector.json and named exports in schema files', async () => {
     await makeConnector(dir, {
       manifest: { ...MANIFEST, options: { type: 'object' }, submitOptions: { type: 'object' } },

@@ -52,11 +52,6 @@ async function exists(file) {
   }
 }
 
-function toJsonSchema(schema) {
-  const standard = schema?.['~standard']?.jsonSchema;
-  return standard ? standard.input({ target: 'draft-07' }) : schema;
-}
-
 async function importFresh(dir, file) {
   const result = await build({
     entryPoints: [join(dir, file)],
@@ -91,14 +86,13 @@ async function loadSchema(dir, key, file) {
     problems.push(`${file}: export the schema as the default export`);
     return { problems };
   }
-  return { schema: toJsonSchema(module.default), problems };
+  return { schema: module.default, problems };
 }
 
 /**
  * Reads the `options` schema from the default export of `src/options.js`, and the
- * `submitOptions` schema from `src/submit-options.js`. Each is a JSON Schema object, or a
- * schema that implements Standard JSON Schema, such as a zod schema. The files are bundled
- * and imported fresh on each build.
+ * `submitOptions` schema from `src/submit-options.js`. Each is a JSON Schema object. The
+ * files are bundled and imported fresh on each build.
  * @param {string} dir The connector folder.
  * @returns {Promise<{ schemas: object, problems: string[] }>}
  */
