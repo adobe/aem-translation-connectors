@@ -16,6 +16,7 @@ import {
 } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { build } from 'esbuild';
 import { BUNDLE_FILE, SDK_CONTRACT_VERSION } from '../contract.js';
 import { validateManifest } from '../manifest.js';
@@ -85,7 +86,12 @@ async function loadSchema(dir, key, file) {
     problems.push(`${file}: export the schema as the default export`);
     return { problems };
   }
-  return { schema: module.default, problems };
+  const schema = JSON.parse(JSON.stringify(module.default) ?? 'null');
+  if (!isDeepStrictEqual(schema, module.default)) {
+    problems.push(`${file}: the default export must be plain JSON`);
+    return { problems };
+  }
+  return { schema, problems };
 }
 
 /**

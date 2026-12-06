@@ -199,6 +199,18 @@ describe('buildConnector', () => {
     });
   });
 
+  it('refuses schemas that are not plain JSON', async () => {
+    await makeConnector(dir, {
+      options: "export default { type: 'object', properties: new Map([['project', { type: 'string' }]]) };\n",
+      submitOptions: "export default { type: 'object', default: { due: new Date(0), x: undefined } };\n",
+    });
+    await assert.rejects(buildConnector({ dir }), (e) => {
+      assert.match(e.message, /src\/options.js: the default export must be plain JSON/);
+      assert.match(e.message, /src\/submit-options.js: the default export must be plain JSON/);
+      return true;
+    });
+  });
+
   it('names the schema file when a schema is not valid', async () => {
     await makeConnector(dir, { submitOptions: "export default { type: 'nope' };\n" });
     await assert.rejects(buildConnector({ dir }), /src\/submit-options.js: \/submitOptions is not a valid JSON Schema/);
