@@ -53,7 +53,7 @@ const auth = {
   properties: {
     profile: { enum: [...AUTH_PROFILES] },
     credentials: { ...namedFields, minItems: 1 },
-    header: { type: 'string', pattern: '^[A-Za-z0-9-]+$' },
+    header: { type: 'string', pattern: "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$" },
     tokenUrl: httpsUrl,
     authorizeUrl: { type: 'string', minLength: 1 },
   },

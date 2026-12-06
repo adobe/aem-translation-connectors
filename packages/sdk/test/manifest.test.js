@@ -75,6 +75,17 @@ describe('validateManifest', () => {
     ]);
   });
 
+  it('accepts HTTP token header names and rejects others', () => {
+    ['X_API_KEY', 'x-api-key', "x.key!#$%&'*+^`|~"].forEach((header) => {
+      const auth = { ...manifest().auth, header };
+      assert.strictEqual(validateManifest(manifest({ auth })).valid, true, header);
+    });
+    ['x api key', 'x:key', 'x/key', 'x(key)', ''].forEach((header) => {
+      const auth = { ...manifest().auth, header };
+      assert.strictEqual(validateManifest(manifest({ auth })).valid, false, header);
+    });
+  });
+
   it('requires a header and one credential for api-key-header', () => {
     assert.deepStrictEqual(validateManifest(manifest({ auth: { profile: 'api-key-header' } })).errors, [
       "/auth must have required property 'credentials'",
