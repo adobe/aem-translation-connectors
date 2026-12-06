@@ -14,7 +14,7 @@ import assert from 'node:assert';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  mkdir, mkdtemp, readFile, rm, writeFile,
+  mkdir, mkdtemp, readdir, readFile, rm, writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,7 +43,9 @@ const MANIFEST = {
   },
 };
 
-async function makeConnector(dir, { manifest = MANIFEST, source = SOURCE, options } = {}) {
+async function makeConnector(dir, {
+  manifest = MANIFEST, source = SOURCE, options, submitOptions,
+} = {}) {
   await mkdir(join(dir, 'src'), { recursive: true });
   await writeFile(join(dir, 'connector.json'), JSON.stringify(manifest));
   await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'tmp', version: '2.3.4' }));
@@ -52,6 +54,9 @@ async function makeConnector(dir, { manifest = MANIFEST, source = SOURCE, option
   }
   if (options) {
     await writeFile(join(dir, 'src', 'options.js'), options);
+  }
+  if (submitOptions) {
+    await writeFile(join(dir, 'src', 'submit-options.js'), submitOptions);
   }
 }
 
@@ -134,20 +139,40 @@ describe('buildConnector', () => {
     assert.strictEqual('submitOptions' in manifest, false);
   });
 
-  it('writes options and submitOptions from src/options.js', async () => {
+  it('writes the default exports of src/options.js and src/submit-options.js', async () => {
     await makeConnector(dir, {
-      options: `export const options = { type: 'object', required: ['project'] };
-        export const submitOptions = { type: 'object', properties: { campaign: { type: 'string' } } };\n`,
+      options: "export default { type: 'object', required: ['project'] };\n",
+      submitOptions: "export default { type: 'object', properties: { campaign: { type: 'string' } } };\n",
     });
     const { manifest, bundle } = await buildConnector({ dir });
     assert.deepStrictEqual(manifest.options, { type: 'object', required: ['project'] });
     assert.deepStrictEqual(manifest.submitOptions.properties, { campaign: { type: 'string' } });
     assert.doesNotMatch(await readFile(bundle, 'utf-8'), /campaign/);
+    assert.deepStrictEqual(await readdir(join(dir, 'dist')), ['connector.js', 'connector.json']);
+  });
+
+  it('bundles local imports of a schema file', async () => {
+    await makeConnector(dir, {
+      options: "import { project } from './fields.js';\nexport default { type: 'object', properties: { project } };\n",
+    });
+    await writeFile(join(dir, 'src', 'fields.js'), "export const project = { type: 'string' };\n");
+    const { manifest } = await buildConnector({ dir });
+    assert.deepStrictEqual(manifest.options.properties, { project: { type: 'string' } });
+  });
+
+  it('reads the current schema on each build in one process', async () => {
+    await makeConnector(dir, {
+      options: "import { title } from './title.js';\nexport default { type: 'object', title };\n",
+    });
+    await writeFile(join(dir, 'src', 'title.js'), "export const title = 'first';\n");
+    assert.strictEqual((await buildConnector({ dir })).manifest.options.title, 'first');
+    await writeFile(join(dir, 'src', 'title.js'), "export const title = 'second';\n");
+    assert.strictEqual((await buildConnector({ dir })).manifest.options.title, 'second');
   });
 
   it('converts a Standard JSON Schema export to draft-07 JSON Schema', async () => {
     await makeConnector(dir, {
-      options: `export const options = { '~standard': { version: 1, vendor: 'x', jsonSchema: {
+      options: `export default { '~standard': { version: 1, vendor: 'x', jsonSchema: {
         input: ({ target }) => ({ type: 'object', title: target }),
         output: () => ({ type: 'string' }),
       } } };\n`,
@@ -156,21 +181,23 @@ describe('buildConnector', () => {
     assert.deepStrictEqual(manifest.options, { type: 'object', title: 'draft-07' });
   });
 
-  it('refuses options in connector.json and unknown exports in src/options.js', async () => {
+  it('refuses schemas in connector.json and named exports in schema files', async () => {
     await makeConnector(dir, {
-      manifest: { ...MANIFEST, options: { type: 'object' } },
-      options: 'export const option = {};\n',
+      manifest: { ...MANIFEST, options: { type: 'object' }, submitOptions: { type: 'object' } },
+      options: 'export const options = {};\n',
     });
     await assert.rejects(buildConnector({ dir }), (e) => {
-      assert.match(e.message, /src\/options.js: unknown export option; export only options or submitOptions/);
+      assert.match(e.message, /src\/options.js: unknown export options; export the schema as the default export/);
+      assert.match(e.message, /src\/options.js: export the schema as the default export/);
       assert.match(e.message, /connector.json: move options to src\/options.js/);
+      assert.match(e.message, /connector.json: move submitOptions to src\/submit-options.js/);
       return true;
     });
   });
 
-  it('names src/options.js when a schema is not valid', async () => {
-    await makeConnector(dir, { options: "export const submitOptions = { type: 'nope' };\n" });
-    await assert.rejects(buildConnector({ dir }), /src\/options.js: \/submitOptions is not a valid JSON Schema/);
+  it('names the schema file when a schema is not valid', async () => {
+    await makeConnector(dir, { submitOptions: "export default { type: 'nope' };\n" });
+    await assert.rejects(buildConnector({ dir }), /src\/submit-options.js: \/submitOptions is not a valid JSON Schema/);
   });
 });
 

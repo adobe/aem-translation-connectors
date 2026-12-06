@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-export const options = {
+export default {
   type: 'object',
   properties: {
     project: { type: 'string', description: 'Vendor project that receives the jobs.' },

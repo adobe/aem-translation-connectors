@@ -12,9 +12,9 @@
 
 import { createHash } from 'node:crypto';
 import {
-  access, mkdir, readFile, writeFile,
+  access, mkdir, readFile, rm, writeFile,
 } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { BUNDLE_FILE, SDK_CONTRACT_VERSION } from '../contract.js';
@@ -23,9 +23,10 @@ import { scanSource } from '../testing/static-scan.js';
 
 export const SOURCE_ENTRY = 'src/connector.js';
 
-export const OPTIONS_SOURCE = 'src/options.js';
-
-const SCHEMA_EXPORTS = ['options', 'submitOptions'];
+export const SCHEMA_SOURCES = Object.freeze({
+  options: 'src/options.js',
+  submitOptions: 'src/submit-options.js',
+});
 
 /**
  * @param {Uint8Array|string} bytes
@@ -56,33 +57,69 @@ function toJsonSchema(schema) {
   return standard ? standard.input({ target: 'draft-07' }) : schema;
 }
 
+async function importFresh(dir, file) {
+  const result = await build({
+    entryPoints: [join(dir, file)],
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    packages: 'external',
+    write: false,
+    logLevel: 'silent',
+  });
+  const [output] = result.outputFiles;
+  const hash = createHash('sha256').update(output.contents).digest('hex').slice(0, 16);
+  const temp = join(dir, 'dist', `.schema-${hash}.mjs`);
+  await mkdir(dirname(temp), { recursive: true });
+  await writeFile(temp, output.contents);
+  try {
+    return await import(pathToFileURL(temp).href);
+  } finally {
+    await rm(temp, { force: true });
+  }
+}
+
+async function loadSchema(dir, key, file) {
+  if (!await exists(join(dir, file))) {
+    return { problems: [] };
+  }
+  const module = await importFresh(dir, file);
+  const problems = Object.keys(module)
+    .filter((name) => name !== 'default')
+    .map((name) => `${file}: unknown export ${name}; export the schema as the default export`);
+  if (module.default === undefined) {
+    problems.push(`${file}: export the schema as the default export`);
+    return { problems };
+  }
+  return { schema: toJsonSchema(module.default), problems };
+}
+
 /**
- * Reads the `options` and `submitOptions` schemas from `src/options.js`. Each export is a
- * JSON Schema object, or a schema that implements Standard JSON Schema, such as a zod schema.
+ * Reads the `options` schema from the default export of `src/options.js`, and the
+ * `submitOptions` schema from `src/submit-options.js`. Each is a JSON Schema object, or a
+ * schema that implements Standard JSON Schema, such as a zod schema. The files are bundled
+ * and imported fresh on each build.
  * @param {string} dir The connector folder.
  * @returns {Promise<{ schemas: object, problems: string[] }>}
  */
 async function loadSchemas(dir) {
-  const file = join(dir, OPTIONS_SOURCE);
   const schemas = { options: { type: 'object' } };
-  if (!await exists(file)) {
-    return { schemas, problems: [] };
-  }
-  const module = await import(pathToFileURL(file).href);
-  const problems = Object.keys(module)
-    .filter((key) => !SCHEMA_EXPORTS.includes(key))
-    .map((key) => `${OPTIONS_SOURCE}: unknown export ${key}; export only ${SCHEMA_EXPORTS.join(' or ')}`);
-  SCHEMA_EXPORTS
-    .filter((key) => module[key] !== undefined)
-    .forEach((key) => {
-      schemas[key] = toJsonSchema(module[key]);
-    });
+  const loaded = await Promise.all(Object.entries(SCHEMA_SOURCES)
+    .map(async ([key, file]) => [key, await loadSchema(dir, key, file)]));
+  const problems = [];
+  loaded.forEach(([key, { schema, problems: found }]) => {
+    problems.push(...found);
+    if (schema !== undefined) {
+      schemas[key] = schema;
+    }
+  });
   return { schemas, problems };
 }
 
 function origin(error) {
-  return SCHEMA_EXPORTS.some((key) => error.startsWith(`/${key}`))
-    ? OPTIONS_SOURCE : 'connector.json';
+  const [, file] = Object.entries(SCHEMA_SOURCES)
+    .find(([key]) => error.startsWith(`/${key} `) || error.startsWith(`/${key}/`)) ?? [];
+  return file ?? 'connector.json';
 }
 
 /**
@@ -90,9 +127,9 @@ function origin(error) {
  *
  * Reads `connector.json` and `package.json` in `dir`, bundles `src/connector.js`, and
  * writes `dist/connector.js` and `dist/connector.json`. The built manifest gets `version`
- * from `package.json`, `sdkContractVersion` from the SDK, `integrity` from the bundle, and
- * `options` and `submitOptions` from `src/options.js`. Without that file, `options` is an
- * empty object schema.
+ * from `package.json`, `sdkContractVersion` from the SDK, `integrity` from the bundle,
+ * `options` from `src/options.js`, and `submitOptions` from `src/submit-options.js`.
+ * Without `src/options.js`, `options` is an empty object schema.
  *
  * @param {object} opts
  * @param {string} opts.dir The connector folder.
@@ -105,9 +142,9 @@ export async function buildConnector({ dir }) {
   ['version', 'sdkContractVersion', 'integrity']
     .filter((key) => key in source)
     .forEach((key) => problems.push(`connector.json: remove ${key}; the build sets it`));
-  SCHEMA_EXPORTS
-    .filter((key) => key in source)
-    .forEach((key) => problems.push(`connector.json: move ${key} to ${OPTIONS_SOURCE}`));
+  Object.entries(SCHEMA_SOURCES)
+    .filter(([key]) => key in source)
+    .forEach(([key, file]) => problems.push(`connector.json: move ${key} to ${file}`));
   const sourceErrors = validateManifest({
     ...structuredClone(source),
     sdkContractVersion: SDK_CONTRACT_VERSION,
