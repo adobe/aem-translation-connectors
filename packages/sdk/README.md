@@ -13,6 +13,7 @@ connectors/{id}/
   connector.json        manifest
   package.json          depends only on @adobe/aem-translation-connector-sdk
   src/connector.js      the connector module
+  src/options.js        site and submission options schemas (optional)
   test/                 conformance and unit tests
   test/fixtures/        recorded vendor interactions
 ```
@@ -25,20 +26,50 @@ connectors/{id}/
 {
   "id": "sample",
   "name": "Sample",
-  "contract": 1,
-  "entry": "connector.js",
   "egressHosts": ["api.sample.example.com"],
-  "credentials": [{ "name": "apiKey", "required": true }],
-  "auth": { "profile": "api-key-header", "header": "x-api-key", "credential": "apiKey" },
-  "options": { "type": "object", "properties": { "project": { "type": "string" } } },
+  "auth": {
+    "profile": "api-key-header",
+    "header": "x-api-key",
+    "credentials": [{ "name": "apiKey", "required": true }]
+  },
   "capabilities": { "cancel": true, "maxBatchItems": 100, "maxBatchBytes": 5000000, "formats": ["html"] }
 }
 ```
 
 - `egressHosts`: the only vendor hosts the connector can call. `*.example.com` allows any subdomain.
-- `credentials` and `auth`: the gateway adds the credentials to each egress request. The connector never sees them.
-- `options`: a JSON Schema for the site's settings. Each call gets them as `options`.
-- Do not set `version` or `integrity`. The build sets them.
+- `auth`: how the gateway adds the credentials to each egress request. The connector never sees them. `profile` sets the other fields:
+
+  | `profile` | Fields |
+  |---|---|
+  | `api-key-header` | `header`, one credential |
+  | `bearer-static` | one credential |
+  | `basic` | two credentials: user, then password |
+  | `token-exchange`, `oauth-client-credentials`, `oauth-password` | `tokenUrl` (https), credentials |
+  | `platform-credential`, `user-session` | no credentials |
+
+- Do not set `version`, `sdkVersion`, `integrity`, `options`, or `submitOptions`. The build sets them.
+
+### Options
+
+`src/options.js` exports the JSON Schema for the site's settings as `options`. Each call gets them as `options`. It can also export `submitOptions`, a schema for choices made per submission. Leave the file out when the connector has no options.
+
+```js
+export const options = {
+  type: 'object',
+  properties: { project: { type: 'string' } },
+  required: ['project'],
+};
+```
+
+An export can also be a schema from a library that implements [Standard JSON Schema](https://standardschema.dev/json-schema), such as zod 4.2 or later. Add the library as a dev dependency:
+
+```js
+import { z } from 'zod';
+
+export const options = z.object({ project: z.string() });
+```
+
+The build writes both schemas into `dist/connector.json` as plain JSON Schema. It does not bundle `src/options.js`.
 
 ### Module
 
@@ -87,7 +118,7 @@ The `Connector` JSDoc type in [`src/contract.js`](src/contract.js) has every inp
 npx aem-connector-build
 ```
 
-The build bundles `src/connector.js` into one self-contained ES module, `dist/connector.js`. It then writes `dist/connector.json`, which has the `version` from `package.json` and the bundle's `sha384` integrity. The build fails if the manifest is not valid, or if the bundle uses a banned global.
+The build bundles `src/connector.js` into one self-contained ES module, `dist/connector.js`. It then writes `dist/connector.json`. That file has the `version` from `package.json`, the `sdkVersion` of the SDK, the bundle's `sha384` integrity, and the schemas from `src/options.js`. The build fails if the manifest is not valid, or if the bundle uses a banned global.
 
 ## Test a connector
 

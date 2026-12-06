@@ -6,7 +6,8 @@ It is not published.
 
 ## Files
 
-- `connector.json`: manifest. The vendor uses an API key in the `x-api-key` header, and one `project` option.
+- `connector.json`: manifest. The vendor uses an API key in the `x-api-key` header.
+- `src/options.js`: the site options schema, with one `project` option.
 - `src/connector.js`: the six contract methods. It maps vendor HTTP errors to connector error codes and vendor job states to item statuses.
 - `test/conformance.test.js`: the conformance suite, with error scenarios for each method.
 - `test/connector.test.js`: unit tests for behavior that the suite does not cover.
