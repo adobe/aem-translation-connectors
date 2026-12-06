@@ -50,8 +50,6 @@ export default {
 const MANIFEST = {
   id: 'tmp',
   name: 'Tmp',
-  contract: 1,
-  entry: 'connector.js',
   egressHosts: ['api.example.com'],
   credentials: [],
   auth: { profile: 'bearer-static', credential: 'token' },

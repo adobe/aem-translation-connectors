@@ -17,8 +17,7 @@ function manifest(overrides = {}) {
   return {
     id: 'sample',
     name: 'Sample',
-    contract: 1,
-    entry: 'connector.js',
+    sdkVersion: 1,
     egressHosts: ['api.example.com'],
     credentials: [{ name: 'apiKey', required: true }],
     auth: { profile: 'api-key-header', header: 'X-Api-Key', credential: 'apiKey' },
@@ -58,8 +57,8 @@ describe('validateManifest', () => {
     assert.deepStrictEqual(errors, ['/ must NOT have additional properties']);
   });
 
-  it('rejects another contract version', () => {
-    assert.strictEqual(validateManifest(manifest({ contract: 2 })).valid, false);
+  it('rejects another SDK version', () => {
+    assert.strictEqual(validateManifest(manifest({ sdkVersion: 2 })).valid, false);
   });
 
   it('rejects an unknown auth profile', () => {

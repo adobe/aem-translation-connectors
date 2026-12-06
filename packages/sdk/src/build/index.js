@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { build } from 'esbuild';
+import { BUNDLE_FILE, SDK_VERSION } from '../contract.js';
 import { validateManifest } from '../manifest.js';
 import { scanSource } from '../testing/static-scan.js';
 
@@ -35,8 +36,8 @@ async function readJson(file) {
  * Bundles a connector into one self-contained ES module and writes the built manifest.
  *
  * Reads `connector.json` and `package.json` in `dir`, bundles `src/connector.js`, and
- * writes `dist/<entry>` and `dist/connector.json`. The built manifest gets `version` from
- * `package.json` and `integrity` from the bundle.
+ * writes `dist/connector.js` and `dist/connector.json`. The built manifest gets `version`
+ * from `package.json`, `sdkVersion` from the SDK, and `integrity` from the bundle.
  *
  * @param {object} opts
  * @param {string} opts.dir The connector folder.
@@ -46,10 +47,12 @@ export async function buildConnector({ dir }) {
   const source = await readJson(join(dir, 'connector.json'));
   const { version } = await readJson(join(dir, 'package.json'));
   const problems = [];
-  ['version', 'integrity']
+  ['version', 'sdkVersion', 'integrity']
     .filter((key) => key in source)
     .forEach((key) => problems.push(`connector.json: remove ${key}; the build sets it`));
-  problems.push(...validateManifest(structuredClone(source)).errors.map((e) => `connector.json: ${e}`));
+  const sourceErrors = validateManifest({ ...structuredClone(source), sdkVersion: SDK_VERSION })
+    .errors;
+  problems.push(...sourceErrors.map((e) => `connector.json: ${e}`));
   if (problems.length) {
     throw new Error(problems.join('\n'));
   }
@@ -73,11 +76,9 @@ export async function buildConnector({ dir }) {
     throw new Error(`bundle uses banned features:\n${scan.join('\n')}`);
   }
 
-  const {
-    id, name, contract, entry, ...rest
-  } = source;
+  const { id, name, ...rest } = source;
   const manifest = {
-    id, version, name, contract, entry, integrity: integrityOf(output.contents), ...rest,
+    id, version, name, sdkVersion: SDK_VERSION, integrity: integrityOf(output.contents), ...rest,
   };
   const built = validateManifest(structuredClone(manifest), { built: true });
   if (!built.valid) {
@@ -85,7 +86,7 @@ export async function buildConnector({ dir }) {
   }
 
   const dist = join(dir, 'dist');
-  const bundle = join(dist, entry);
+  const bundle = join(dist, BUNDLE_FILE);
   await mkdir(dist, { recursive: true });
   await writeFile(bundle, output.contents);
   await writeFile(join(dist, 'connector.json'), `${JSON.stringify(manifest, null, 2)}\n`);

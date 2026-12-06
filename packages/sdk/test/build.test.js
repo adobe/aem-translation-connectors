@@ -36,8 +36,6 @@ export default {
 const MANIFEST = {
   id: 'tmp',
   name: 'Tmp',
-  contract: 1,
-  entry: 'connector.js',
   egressHosts: ['api.example.com'],
   credentials: [],
   auth: { profile: 'bearer-static', credential: 'token' },
@@ -80,7 +78,7 @@ describe('buildConnector', () => {
     const code = await readFile(bundle);
     assert.strictEqual(manifest.version, '2.3.4');
     assert.strictEqual(manifest.integrity, integrityOf(code));
-    assert.deepStrictEqual(Object.keys(manifest).slice(0, 6), ['id', 'version', 'name', 'contract', 'entry', 'integrity']);
+    assert.deepStrictEqual(Object.keys(manifest).slice(0, 5), ['id', 'version', 'name', 'sdkVersion', 'integrity']);
     const written = JSON.parse(await readFile(join(dir, 'dist', 'connector.json'), 'utf-8'));
     assert.deepStrictEqual(written, manifest);
     assert.strictEqual(manifest.capabilities.kinds, undefined);
@@ -93,18 +91,23 @@ describe('buildConnector', () => {
     assert.doesNotMatch(await readFile(bundle, 'utf-8'), /\bimport\b/);
   });
 
-  it('refuses version or integrity in the source manifest', async () => {
-    await makeConnector(dir, { manifest: { ...MANIFEST, version: '1.0.0', integrity: 'x' } });
+  it('refuses version, sdkVersion, or integrity in the source manifest', async () => {
+    await makeConnector(dir, {
+      manifest: {
+        ...MANIFEST, version: '1.0.0', sdkVersion: 1, integrity: 'x',
+      },
+    });
     await assert.rejects(buildConnector({ dir }), (e) => {
       assert.match(e.message, /remove version; the build sets it/);
+      assert.match(e.message, /remove sdkVersion; the build sets it/);
       assert.match(e.message, /remove integrity; the build sets it/);
       return true;
     });
   });
 
   it('refuses an invalid manifest', async () => {
-    await makeConnector(dir, { manifest: { ...MANIFEST, contract: 2 } });
-    await assert.rejects(buildConnector({ dir }), /connector.json: \/contract must be equal to constant/);
+    await makeConnector(dir, { manifest: { ...MANIFEST, egressHosts: [] } });
+    await assert.rejects(buildConnector({ dir }), /connector.json: \/egressHosts must NOT have fewer than 1 items/);
   });
 
   it('refuses a bundle that uses banned globals', async () => {
@@ -143,10 +146,10 @@ describe('aem-connector-build', () => {
   });
 
   it('exits with 1 and the reason on failure', async () => {
-    await makeConnector(dir, { manifest: { ...MANIFEST, contract: 2 } });
+    await makeConnector(dir, { manifest: { ...MANIFEST, egressHosts: [] } });
     await assert.rejects(run(process.execPath, [BIN], { cwd: dir }), (e) => {
       assert.strictEqual(e.code, 1);
-      assert.match(e.stderr, /contract must be equal to constant/);
+      assert.match(e.stderr, /egressHosts must NOT have fewer than 1 items/);
       return true;
     });
   });

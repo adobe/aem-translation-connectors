@@ -13,7 +13,7 @@
 import { AssertionError } from 'node:assert';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { LIMITS } from '../contract.js';
+import { BUNDLE_FILE, LIMITS } from '../contract.js';
 import { isErrorResult } from '../errors.js';
 import { validateManifest } from '../manifest.js';
 import {
@@ -232,7 +232,7 @@ export async function conformance({ dir, scenarios = {}, ...rest }) {
   const dist = new URL('dist/', root);
   const fixtures = new URL('test/fixtures/', root);
   const manifest = JSON.parse(await readFile(new URL('connector.json', dist), 'utf-8'));
-  const entry = new URL(manifest.entry, dist);
+  const entry = new URL(BUNDLE_FILE, dist);
   const { default: connector } = await import(entry.href);
   const { errors = [], ...methods } = scenarios;
   const loaded = Object.fromEntries(await Promise.all(Object.entries(methods)

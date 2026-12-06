@@ -12,7 +12,7 @@
 
 import Ajv from 'ajv';
 import {
-  AUTH_PROFILES, CONTRACT_VERSION, DEFAULT_KINDS, ITEM_KINDS, LIMITS,
+  AUTH_PROFILES, DEFAULT_KINDS, ITEM_KINDS, LIMITS, SDK_VERSION,
 } from './contract.js';
 
 const HOST_PATTERN = '^(\\*\\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$';
@@ -43,15 +43,14 @@ const jsonSchema = { type: 'object' };
 export const MANIFEST_SCHEMA = Object.freeze({
   $id: 'https://github.com/adobe/aem-translation-connectors/connector.schema.json',
   type: 'object',
-  required: ['id', 'name', 'contract', 'entry', 'egressHosts', 'credentials', 'auth',
+  required: ['id', 'name', 'sdkVersion', 'egressHosts', 'credentials', 'auth',
     'options', 'capabilities'],
   additionalProperties: false,
   properties: {
     id: { type: 'string', pattern: '^[a-z0-9][a-z0-9-]*$' },
     version: { type: 'string', pattern: '^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$' },
     name: { type: 'string', minLength: 1 },
-    contract: { const: CONTRACT_VERSION },
-    entry: { type: 'string', pattern: '^[^/][^:]*\\.js$' },
+    sdkVersion: { const: SDK_VERSION },
     integrity: { type: 'string', pattern: '^sha384-[A-Za-z0-9+/]{64}$' },
     egressHosts: hostList,
     signedUrlHosts: hostList,

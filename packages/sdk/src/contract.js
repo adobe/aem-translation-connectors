@@ -10,7 +10,9 @@
  * governing permissions and limitations under the License.
  */
 
-export const CONTRACT_VERSION = 1;
+export const SDK_VERSION = 1;
+
+export const BUNDLE_FILE = 'connector.js';
 
 export const ITEM_KINDS = Object.freeze(['html', 'asset', 'external']);
 
