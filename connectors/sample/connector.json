@@ -7,13 +7,6 @@
     "header": "x-api-key",
     "credentials": [{ "name": "apiKey", "required": true }]
   },
-  "options": {
-    "type": "object",
-    "properties": {
-      "project": { "type": "string", "description": "Vendor project that receives the jobs." }
-    },
-    "required": ["project"]
-  },
   "capabilities": {
     "cancel": true,
     "maxBatchItems": 100,

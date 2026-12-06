@@ -11,14 +11,21 @@
  */
 
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import {
+  access, mkdir, readFile, writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { BUNDLE_FILE, SDK_VERSION } from '../contract.js';
 import { validateManifest } from '../manifest.js';
 import { scanSource } from '../testing/static-scan.js';
 
 export const SOURCE_ENTRY = 'src/connector.js';
+
+export const OPTIONS_SOURCE = 'src/options.js';
+
+const SCHEMA_EXPORTS = ['options', 'submitOptions'];
 
 /**
  * @param {Uint8Array|string} bytes
@@ -32,12 +39,60 @@ async function readJson(file) {
   return JSON.parse(await readFile(file, 'utf-8'));
 }
 
+async function exists(file) {
+  try {
+    await access(file);
+    return true;
+  } catch (e) {
+    if (e.code === 'ENOENT') {
+      return false;
+    }
+    throw e;
+  }
+}
+
+function toJsonSchema(schema) {
+  const standard = schema?.['~standard']?.jsonSchema;
+  return standard ? standard.input({ target: 'draft-07' }) : schema;
+}
+
+/**
+ * Reads the `options` and `submitOptions` schemas from `src/options.js`. Each export is a
+ * JSON Schema object, or a schema that implements Standard JSON Schema, such as a zod schema.
+ * @param {string} dir The connector folder.
+ * @returns {Promise<{ schemas: object, problems: string[] }>}
+ */
+async function loadSchemas(dir) {
+  const file = join(dir, OPTIONS_SOURCE);
+  const schemas = { options: { type: 'object' } };
+  if (!await exists(file)) {
+    return { schemas, problems: [] };
+  }
+  const module = await import(pathToFileURL(file).href);
+  const problems = Object.keys(module)
+    .filter((key) => !SCHEMA_EXPORTS.includes(key))
+    .map((key) => `${OPTIONS_SOURCE}: unknown export ${key}; export only ${SCHEMA_EXPORTS.join(' or ')}`);
+  SCHEMA_EXPORTS
+    .filter((key) => module[key] !== undefined)
+    .forEach((key) => {
+      schemas[key] = toJsonSchema(module[key]);
+    });
+  return { schemas, problems };
+}
+
+function origin(error) {
+  return SCHEMA_EXPORTS.some((key) => error.startsWith(`/${key}`))
+    ? OPTIONS_SOURCE : 'connector.json';
+}
+
 /**
  * Bundles a connector into one self-contained ES module and writes the built manifest.
  *
  * Reads `connector.json` and `package.json` in `dir`, bundles `src/connector.js`, and
  * writes `dist/connector.js` and `dist/connector.json`. The built manifest gets `version`
- * from `package.json`, `sdkVersion` from the SDK, and `integrity` from the bundle.
+ * from `package.json`, `sdkVersion` from the SDK, `integrity` from the bundle, and
+ * `options` and `submitOptions` from `src/options.js`. Without that file, `options` is an
+ * empty object schema.
  *
  * @param {object} opts
  * @param {string} opts.dir The connector folder.
@@ -46,13 +101,17 @@ async function readJson(file) {
 export async function buildConnector({ dir }) {
   const source = await readJson(join(dir, 'connector.json'));
   const { version } = await readJson(join(dir, 'package.json'));
-  const problems = [];
+  const { schemas, problems } = await loadSchemas(dir);
   ['version', 'sdkVersion', 'integrity']
     .filter((key) => key in source)
     .forEach((key) => problems.push(`connector.json: remove ${key}; the build sets it`));
-  const sourceErrors = validateManifest({ ...structuredClone(source), sdkVersion: SDK_VERSION })
-    .errors;
-  problems.push(...sourceErrors.map((e) => `connector.json: ${e}`));
+  SCHEMA_EXPORTS
+    .filter((key) => key in source)
+    .forEach((key) => problems.push(`connector.json: move ${key} to ${OPTIONS_SOURCE}`));
+  const sourceErrors = validateManifest({
+    ...structuredClone(source), sdkVersion: SDK_VERSION, ...structuredClone(schemas),
+  }).errors;
+  problems.push(...sourceErrors.map((e) => `${origin(e)}: ${e}`));
   if (problems.length) {
     throw new Error(problems.join('\n'));
   }
@@ -78,7 +137,13 @@ export async function buildConnector({ dir }) {
 
   const { id, name, ...rest } = source;
   const manifest = {
-    id, version, name, sdkVersion: SDK_VERSION, integrity: integrityOf(output.contents), ...rest,
+    id,
+    version,
+    name,
+    sdkVersion: SDK_VERSION,
+    integrity: integrityOf(output.contents),
+    ...rest,
+    ...schemas,
   };
   const built = validateManifest(structuredClone(manifest), { built: true });
   if (!built.valid) {
