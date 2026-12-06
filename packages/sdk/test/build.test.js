@@ -79,7 +79,7 @@ describe('buildConnector', () => {
     const code = await readFile(bundle);
     assert.strictEqual(manifest.version, '2.3.4');
     assert.strictEqual(manifest.integrity, integrityOf(code));
-    assert.deepStrictEqual(Object.keys(manifest).slice(0, 5), ['id', 'version', 'name', 'sdkVersion', 'integrity']);
+    assert.deepStrictEqual(Object.keys(manifest).slice(0, 5), ['id', 'version', 'name', 'sdkContractVersion', 'integrity']);
     const written = JSON.parse(await readFile(join(dir, 'dist', 'connector.json'), 'utf-8'));
     assert.deepStrictEqual(written, manifest);
     assert.strictEqual(manifest.capabilities.kinds, undefined);
@@ -92,15 +92,15 @@ describe('buildConnector', () => {
     assert.doesNotMatch(await readFile(bundle, 'utf-8'), /\bimport\b/);
   });
 
-  it('refuses version, sdkVersion, or integrity in the source manifest', async () => {
+  it('refuses version, sdkContractVersion, or integrity in the source manifest', async () => {
     await makeConnector(dir, {
       manifest: {
-        ...MANIFEST, version: '1.0.0', sdkVersion: 1, integrity: 'x',
+        ...MANIFEST, version: '1.0.0', sdkContractVersion: 1, integrity: 'x',
       },
     });
     await assert.rejects(buildConnector({ dir }), (e) => {
       assert.match(e.message, /remove version; the build sets it/);
-      assert.match(e.message, /remove sdkVersion; the build sets it/);
+      assert.match(e.message, /remove sdkContractVersion; the build sets it/);
       assert.match(e.message, /remove integrity; the build sets it/);
       return true;
     });

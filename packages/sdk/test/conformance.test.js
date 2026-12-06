@@ -19,7 +19,7 @@ const HTML = '<p>The full content of the page to translate.</p>';
 const manifest = {
   id: 'demo',
   name: 'Demo',
-  sdkVersion: 1,
+  sdkContractVersion: 1,
   egressHosts: ['api.example.com'],
   auth: {
     profile: 'api-key-header',
@@ -218,10 +218,10 @@ describe('conformance', () => {
 
   it('fails the module checks for a bad manifest and banned globals', async () => {
     const results = await run({
-      manifest: { ...manifest, id: undefined, sdkVersion: 2 },
+      manifest: { ...manifest, id: undefined, sdkContractVersion: 2 },
       entry: new URL('../src/testing/fake-host.js', import.meta.url),
     });
-    assert.match(results['module > has a valid manifest'], /sdkVersion must be equal to constant/);
+    assert.match(results['module > has a valid manifest'], /sdkContractVersion must be equal to constant/);
     assert.match(results['module > uses no banned globals'], /import of "node:fs\/promises"/);
   });
 

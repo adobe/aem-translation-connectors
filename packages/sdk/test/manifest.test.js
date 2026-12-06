@@ -17,7 +17,7 @@ function manifest(overrides = {}) {
   return {
     id: 'sample',
     name: 'Sample',
-    sdkVersion: 1,
+    sdkContractVersion: 1,
     egressHosts: ['api.example.com'],
     auth: {
       profile: 'api-key-header',
@@ -61,7 +61,7 @@ describe('validateManifest', () => {
   });
 
   it('rejects another SDK version', () => {
-    assert.strictEqual(validateManifest(manifest({ sdkVersion: 2 })).valid, false);
+    assert.strictEqual(validateManifest(manifest({ sdkContractVersion: 2 })).valid, false);
   });
 
   it('rejects an unknown auth profile', () => {

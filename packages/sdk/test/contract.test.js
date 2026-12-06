@@ -12,12 +12,12 @@
 
 import assert from 'node:assert';
 import {
-  SDK_VERSION, ITEM_STATUSES, LIMITS, REQUIRED_METHODS, OPTIONAL_METHODS,
+  SDK_CONTRACT_VERSION, ITEM_STATUSES, LIMITS, REQUIRED_METHODS, OPTIONAL_METHODS,
 } from '../src/index.js';
 
 describe('contract', () => {
   it('is version 1', () => {
-    assert.strictEqual(SDK_VERSION, 1);
+    assert.strictEqual(SDK_CONTRACT_VERSION, 1);
   });
 
   it('lists the item statuses', () => {

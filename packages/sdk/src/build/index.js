@@ -17,7 +17,7 @@ import {
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
-import { BUNDLE_FILE, SDK_VERSION } from '../contract.js';
+import { BUNDLE_FILE, SDK_CONTRACT_VERSION } from '../contract.js';
 import { validateManifest } from '../manifest.js';
 import { scanSource } from '../testing/static-scan.js';
 
@@ -90,7 +90,7 @@ function origin(error) {
  *
  * Reads `connector.json` and `package.json` in `dir`, bundles `src/connector.js`, and
  * writes `dist/connector.js` and `dist/connector.json`. The built manifest gets `version`
- * from `package.json`, `sdkVersion` from the SDK, `integrity` from the bundle, and
+ * from `package.json`, `sdkContractVersion` from the SDK, `integrity` from the bundle, and
  * `options` and `submitOptions` from `src/options.js`. Without that file, `options` is an
  * empty object schema.
  *
@@ -102,14 +102,16 @@ export async function buildConnector({ dir }) {
   const source = await readJson(join(dir, 'connector.json'));
   const { version } = await readJson(join(dir, 'package.json'));
   const { schemas, problems } = await loadSchemas(dir);
-  ['version', 'sdkVersion', 'integrity']
+  ['version', 'sdkContractVersion', 'integrity']
     .filter((key) => key in source)
     .forEach((key) => problems.push(`connector.json: remove ${key}; the build sets it`));
   SCHEMA_EXPORTS
     .filter((key) => key in source)
     .forEach((key) => problems.push(`connector.json: move ${key} to ${OPTIONS_SOURCE}`));
   const sourceErrors = validateManifest({
-    ...structuredClone(source), sdkVersion: SDK_VERSION, ...structuredClone(schemas),
+    ...structuredClone(source),
+    sdkContractVersion: SDK_CONTRACT_VERSION,
+    ...structuredClone(schemas),
   }).errors;
   problems.push(...sourceErrors.map((e) => `${origin(e)}: ${e}`));
   if (problems.length) {
@@ -140,7 +142,7 @@ export async function buildConnector({ dir }) {
     id,
     version,
     name,
-    sdkVersion: SDK_VERSION,
+    sdkContractVersion: SDK_CONTRACT_VERSION,
     integrity: integrityOf(output.contents),
     ...rest,
     ...schemas,

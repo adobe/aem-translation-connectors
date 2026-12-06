@@ -10,7 +10,7 @@
  * governing permissions and limitations under the License.
  */
 
-export const SDK_VERSION = 1;
+export const SDK_CONTRACT_VERSION = 1;
 
 export const BUNDLE_FILE = 'connector.js';
 
