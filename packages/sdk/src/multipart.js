@@ -12,6 +12,21 @@
 
 const DEFAULT_BOUNDARY = 'aem-translation-connector-boundary';
 const BOUNDARY_PATTERN = /^[0-9A-Za-z'()+_,./:=?-]{1,70}$/;
+const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/* eslint-disable no-bitwise */
+function toBase64(text) {
+  const bytes = new TextEncoder().encode(text);
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    out += BASE64[(n >> 18) & 63] + BASE64[(n >> 12) & 63];
+    out += i + 1 < bytes.length ? BASE64[(n >> 6) & 63] : '=';
+    out += i + 2 < bytes.length ? BASE64[n & 63] : '=';
+  }
+  return out;
+}
+/* eslint-enable no-bitwise */
 
 /**
  * @typedef {object} MultipartPart
@@ -51,12 +66,14 @@ function pickBoundary(parts, requested) {
 }
 
 /**
- * Builds a `multipart/form-data` body as a string for an egress request. The default
- * boundary is fixed so that the same parts always give the same body, which keeps recorded
- * fixtures stable. A longer boundary is picked if a value contains it.
+ * Builds a `multipart/form-data` body for an egress request. The body is the UTF-8 form,
+ * base64-encoded, as contract v1 requires for multipart. Pass `body` and `bodyEncoding`
+ * through to egress unchanged. The default boundary is fixed so that the same parts always
+ * give the same body, which keeps recorded fixtures stable. A longer boundary is picked if
+ * a value contains it.
  * @param {MultipartPart[]} parts Sent in order. Repeat a name for array fields.
  * @param {{ boundary?: string }} [opts]
- * @returns {{ body: string, contentType: string }}
+ * @returns {{ body: string, bodyEncoding: 'base64', contentType: string }}
  */
 export function multipart(parts, { boundary: requested } = {}) {
   if (!Array.isArray(parts) || parts.length === 0) {
@@ -83,7 +100,8 @@ export function multipart(parts, { boundary: requested } = {}) {
     return [`--${boundary}`, disposition, ...headers, '', value].join('\r\n');
   }).join('\r\n');
   return {
-    body: `${body}\r\n--${boundary}--\r\n`,
+    body: toBase64(`${body}\r\n--${boundary}--\r\n`),
+    bodyEncoding: 'base64',
     contentType: `multipart/form-data; boundary=${boundary}`,
   };
 }

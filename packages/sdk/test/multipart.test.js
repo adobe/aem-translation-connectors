@@ -14,9 +14,11 @@ import assert from 'node:assert';
 import { multipart } from '../src/index.js';
 import { scanFile } from '../src/testing/static-scan.js';
 
+const decode = (body) => Buffer.from(body, 'base64').toString('utf-8');
+
 describe('multipart', () => {
   it('builds a form body with fields and a file', () => {
-    const { body, contentType } = multipart([
+    const { body, bodyEncoding, contentType } = multipart([
       {
         name: 'file', filename: 'a.html', contentType: 'text/html', value: '<p>Grüße</p>',
       },
@@ -26,7 +28,8 @@ describe('multipart', () => {
     ]);
     const b = 'aem-translation-connector-boundary';
     assert.strictEqual(contentType, `multipart/form-data; boundary=${b}`);
-    assert.strictEqual(body, [
+    assert.strictEqual(bodyEncoding, 'base64');
+    assert.strictEqual(decode(body), [
       `--${b}`,
       'Content-Disposition: form-data; name="file"; filename="a.html"',
       'Content-Type: text/html',
@@ -56,7 +59,7 @@ describe('multipart', () => {
       },
       { name: 'uri', value: '/a/b.html' },
     ]);
-    const form = await new Response(body, { headers: { 'content-type': contentType } }).formData();
+    const form = await new Response(Buffer.from(body, 'base64'), { headers: { 'content-type': contentType } }).formData();
     assert.strictEqual(form.get('uri'), '/a/b.html');
     const file = form.get('file');
     assert.strictEqual(file.type, 'text/html');
@@ -65,7 +68,15 @@ describe('multipart', () => {
 
   it('defaults file parts to text/plain', () => {
     const { body } = multipart([{ name: 'f', filename: 'f.txt', value: 'x' }]);
-    assert.match(body, /Content-Type: text\/plain\r\n/);
+    assert.match(decode(body), /Content-Type: text\/plain\r\n/);
+  });
+
+  it('encodes every body length as standard base64', () => {
+    ['', 'a', 'ab', 'abc', 'Grüße 🌍'].forEach((value) => {
+      const { body } = multipart([{ name: 'a', value }]);
+      assert.strictEqual(body, Buffer.from(decode(body), 'utf-8').toString('base64'));
+      assert.ok(decode(body).includes(`\r\n\r\n${value}\r\n`));
+    });
   });
 
   it('picks another boundary when a value contains the default', () => {

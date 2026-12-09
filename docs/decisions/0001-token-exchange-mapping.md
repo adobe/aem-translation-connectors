@@ -26,3 +26,4 @@ The SDK exports `buildTokenRequest`, `buildRefreshRequest`, and `readTokenRespon
 - The gateway must implement this mapping. Until it does, Smartling can't sign in. See [open questions](open-questions.md).
 - Vendors that need the token in a query string or a custom header, or that sign each request (HMAC), don't fit yet. Add a new record when a connector needs one.
 - The fields are optional, so existing manifests are still valid.
+- Issue #1 lists `token-exchange` as a profile with "profile params" but doesn't define them. These fields are our definition. They need sign-off from the gateway team before other connectors rely on them.

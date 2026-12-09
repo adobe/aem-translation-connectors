@@ -91,8 +91,10 @@ describe('smartling connector', () => {
       assert.ok(job.jobName.endsWith(' (sub-1)'));
       const upload = fake.calls[3];
       assert.match(upload.headers['content-type'], /^multipart\/form-data; boundary=/);
-      assert.match(upload.body, /name="fileUri"\r\n\r\n\/acme\/www\/page\.html/);
-      assert.match(upload.body, /name="localeIdsToAuthorize\[\]"\r\n\r\nde-DE/);
+      assert.strictEqual(upload.bodyEncoding, 'base64');
+      const form = Buffer.from(upload.body, 'base64').toString('utf-8');
+      assert.match(form, /name="fileUri"\r\n\r\n\/acme\/www\/page\.html/);
+      assert.match(form, /name="localeIdsToAuthorize\[\]"\r\n\r\nde-DE/);
     });
 
     it('lets submit options override site options', async () => {

@@ -27,7 +27,7 @@ function vendorMessage(body, fallback) {
 }
 
 async function call(host, method, path, {
-  json, body, contentType, raw = false,
+  json, body, bodyEncoding, contentType, raw = false,
 } = {}) {
   const headers = {};
   let payload = body;
@@ -37,9 +37,13 @@ async function call(host, method, path, {
   } else if (contentType) {
     headers['content-type'] = contentType;
   }
-  const res = await host.message({
+  const msg = {
     type: 'egress', method, url: `${API}${path}`, headers, body: payload,
-  });
+  };
+  if (bodyEncoding) {
+    msg.bodyEncoding = bodyEncoding;
+  }
+  const res = await host.message(msg);
   if (res.error) {
     return res;
   }
@@ -244,7 +248,7 @@ async function submit({
       ...targets.map((lang) => ({ name: 'localeIdsToAuthorize[]', value: lang })),
     ]);
     // eslint-disable-next-line no-await-in-loop
-    const upload = await call(host, 'POST', uploadPath, { body: form.body, contentType: form.contentType });
+    const upload = await call(host, 'POST', uploadPath, form);
     if (upload.error) {
       return { error: { ...upload.error, message: `upload of ${item.id} failed: ${upload.error.message}` } };
     }

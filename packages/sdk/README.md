@@ -129,19 +129,19 @@ Rules:
 - Every input has `site: { org, site }`, the Experience Workspace site that makes the call. Use it to keep vendor names unique when several sites share one vendor account or project. It is not a secret, but don't use it in place of `options`.
 - Each call must finish in 15 s. Vendor work is async: submit, then poll with `status`.
 
-Some vendors take `multipart/form-data` uploads. `multipart(parts)` builds the body as a string, with a fixed boundary so recorded fixtures stay stable:
+Some vendors take `multipart/form-data` uploads. `multipart(parts)` builds the body with a fixed boundary, so recorded fixtures stay stable. Contract v1 sends multipart bodies as base64, so the helper returns the body base64-encoded with `bodyEncoding: 'base64'`:
 
 ```js
 import { multipart } from '@adobe/aem-translation-connector-sdk';
 
-const { body, contentType } = multipart([
+const { body, bodyEncoding, contentType } = multipart([
   { name: 'file', filename: 'page.html', contentType: 'text/html', value: item.content },
   { name: 'fileType', value: 'html' },
 ]);
-await host.message({ type: 'egress', method: 'POST', url, headers: { 'content-type': contentType }, body });
+await host.message({ type: 'egress', method: 'POST', url, headers: { 'content-type': contentType }, body, bodyEncoding });
 ```
 
-Repeat a name for array fields. Parts are text only.
+Repeat a name for array fields. Part values are text, sent as UTF-8.
 
 The `Connector` JSDoc type in [`src/contract.js`](src/contract.js) has every input and result shape.
 

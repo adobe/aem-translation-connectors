@@ -15,3 +15,14 @@ Each record says what was decided, why, and what it means for later work. To cha
 | [0007](0007-hand-written-fixtures.md) | Write fixtures by hand from the vendor's API spec | Accepted |
 | [0008](0008-smartling-mapping.md) | How Smartling maps to the contract | Accepted |
 | [open-questions](open-questions.md) | Questions for the host and gateway teams | Open |
+
+## Changes to the issue #1 contract
+
+Issue #1 defines the manifest, contract v1, and the host rules. These records add to it or fill gaps in it:
+
+| Record | Issue #1 says | This repo does | Needs |
+|---|---|---|---|
+| [0001](0001-token-exchange-mapping.md) | `auth` has a `profile` plus "profile params". The `token-exchange` params aren't defined. | Defines `tokenRequest`, `tokenResponse`, and `refresh`. | Gateway sign-off |
+| [0004](0004-site-input.md) | Method inputs don't include `site`. | Passes `site: { org, site }` to every method. | Host sign-off, or `contract: 2` |
+
+[0002](0002-multipart-helper.md) follows #1: multipart bodies go out base64-encoded. The manifest shape follows #33, which replaced the field list in #1.
