@@ -1,0 +1,17 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/jobs-api/v3/projects/proj1/jobs?jobName=sub-123"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"totalCount\": 2, \"items\": [{\"translationJobUid\": \"other\", \"jobName\": \"Old (sub-1234)\", \"referenceNumber\": \"sub-1234\", \"targetLocaleIds\": [\"de-DE\"], \"jobStatus\": \"COMPLETED\"}, {\"translationJobUid\": \"job-uid-1\", \"jobName\": \"Spring launch (sub-123)\", \"referenceNumber\": \"sub-123\", \"targetLocaleIds\": [\"de-DE\", \"es-ES\"], \"jobStatus\": \"IN_PROGRESS\"}]}}}"
+      }
+    }
+  ]
+}

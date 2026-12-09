@@ -1,0 +1,30 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/files-api/v2/projects/proj1/file/status?fileUri=%2Fexample-org%2Fexample-site%2Fdocs%2Fpage.html"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"fileUri\": \"/example-org/example-site/docs/page.html\", \"totalStringCount\": 10, \"items\": [{\"localeId\": \"de-DE\", \"authorizedStringCount\": 0, \"completedStringCount\": 10, \"excludedStringCount\": 0}, {\"localeId\": \"es-ES\", \"authorizedStringCount\": 6, \"completedStringCount\": 4, \"excludedStringCount\": 0}]}}}"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/files-api/v2/projects/proj1/file/status?fileUri=%2Fexample-org%2Fexample-site%2Ffragments%2Fnav.html"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"fileUri\": \"/example-org/example-site/fragments/nav.html\", \"totalStringCount\": 4, \"items\": [{\"localeId\": \"de-DE\", \"authorizedStringCount\": 0, \"completedStringCount\": 2, \"excludedStringCount\": 2}, {\"localeId\": \"es-ES\", \"authorizedStringCount\": 4, \"completedStringCount\": 0, \"excludedStringCount\": 0}]}}}"
+      }
+    }
+  ]
+}

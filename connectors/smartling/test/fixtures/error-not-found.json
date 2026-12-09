@@ -1,0 +1,27 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/files-api/v2/projects/proj1/locales/de-DE/file?fileUri=%2Fexample-org%2Fexample-site%2Fdocs%2Fpage.html"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"NOT_FOUND_ERROR\", \"errors\": [{\"key\": \"not_found_error\", \"message\": \"File not found\"}]}}"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/files-api/v2/projects/proj1/locales/de-DE/file?fileUri=%2Fexample-org%2Fexample-site%2Ffragments%2Fnav.html"
+      },
+      "response": {
+        "status": 200,
+        "body": "<html></html>"
+      }
+    }
+  ]
+}

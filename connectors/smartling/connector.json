@@ -1,0 +1,32 @@
+{
+  "id": "smartling",
+  "name": "Smartling",
+  "egressHosts": ["api.smartling.com"],
+  "auth": {
+    "profile": "token-exchange",
+    "tokenUrl": "https://api.smartling.com/auth-api/v2/authenticate",
+    "credentials": [
+      { "name": "userIdentifier", "required": true },
+      { "name": "userSecret", "required": true }
+    ],
+    "tokenRequest": {
+      "body": { "userIdentifier": "{{userIdentifier}}", "userSecret": "{{userSecret}}" }
+    },
+    "tokenResponse": {
+      "accessToken": "/response/data/accessToken",
+      "expiresIn": "/response/data/expiresIn",
+      "refreshToken": "/response/data/refreshToken"
+    },
+    "refresh": {
+      "url": "https://api.smartling.com/auth-api/v2/authenticate/refresh",
+      "body": { "refreshToken": "{{refreshToken}}" }
+    }
+  },
+  "capabilities": {
+    "cancel": true,
+    "maxBatchItems": 15,
+    "maxBatchBytes": 5000000,
+    "formats": ["html"],
+    "kinds": ["html"]
+  }
+}
