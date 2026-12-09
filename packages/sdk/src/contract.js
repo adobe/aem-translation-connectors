@@ -63,6 +63,14 @@ export const LIMITS = Object.freeze({
  */
 
 /**
+ * @typedef {object} Site The Experience Workspace site that makes the call. The host sets it
+ *   on every method input. Connectors read it, for example to keep vendor file names unique
+ *   when sites share a vendor project. It is never a secret.
+ * @property {string} org
+ * @property {string} site
+ */
+
+/**
  * @typedef {object} HtmlItem
  * @property {string} id
  * @property {'html'} kind
@@ -107,6 +115,7 @@ export const LIMITS = Object.freeze({
 
 /**
  * @typedef {object} SubmitInput
+ * @property {Site} site
  * @property {Options} options
  * @property {Record<string, unknown>} [submitOptions]
  * @property {Record<string, { path: string, contentType: string, body: string }>} [context]
@@ -194,15 +203,16 @@ export const LIMITS = Object.freeze({
 /**
  * @typedef {object} Connector Each method also gets the {@link Host} as its second argument,
  *   for example `submit(input, host)`.
- * @property {(input: { options: Options }) => Promise<LanguagesResult|ErrorResult>} languages
+ * @property {(input: { site: Site, options: Options })
+ *   => Promise<LanguagesResult|ErrorResult>} languages
  * @property {(input: SubmitInput) => Promise<SubmitResult|ErrorResult>} submit
- * @property {(input: { options: Options, submissionKey: string })
+ * @property {(input: { site: Site, options: Options, submissionKey: string })
  *   => Promise<{ state: State }|{ notFound: true }|ErrorResult>} [reconcile]
- * @property {(input: { options: Options, state: State })
+ * @property {(input: { site: Site, options: Options, state: State })
  *   => Promise<StatusResult|ErrorResult>} status
- * @property {(input: { options: Options, state: State, lang: string, ids: string[] })
- *   => Promise<FetchResult|ErrorResult>} fetch
+ * @property {(input: { site: Site, options: Options, state: State, lang: string,
+ *   ids: string[] }) => Promise<FetchResult|ErrorResult>} fetch
  *   Must be repeatable until the vendor job closes.
- * @property {(input: { options: Options, state: State, lang?: string })
+ * @property {(input: { site: Site, options: Options, state: State, lang?: string })
  *   => Promise<{ state: State }|ErrorResult>} [cancel]
  */

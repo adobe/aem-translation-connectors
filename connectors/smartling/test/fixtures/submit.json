@@ -1,0 +1,115 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/projects-api/v2/projects/proj1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"projectId\": \"proj1\", \"accountUid\": \"acct1\", \"sourceLocaleId\": \"en-US\", \"targetLocales\": [{\"localeId\": \"de-DE\", \"enabled\": true}, {\"localeId\": \"es-ES\", \"enabled\": true}, {\"localeId\": \"fr-FR\", \"enabled\": false}]}}}"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.smartling.com/workflows-api/v3/accounts/acct1/workflows",
+        "body": {
+          "workflowUids": [
+            "wf1"
+          ],
+          "limit": 1
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"totalCount\": 1, \"items\": [{\"workflowUid\": \"wf1\", \"workflowName\": \"Translation\", \"localePairs\": [{\"sourceLocaleId\": \"en-US\", \"targetLocaleIds\": [\"de-DE\", \"es-ES\", \"fr-FR\"]}]}]}}}"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.smartling.com/jobs-api/v3/projects/proj1/jobs",
+        "body": {
+          "jobName": "Spring launch (sub-123)",
+          "targetLocaleIds": [
+            "de-DE",
+            "es-ES"
+          ],
+          "referenceNumber": "sub-123",
+          "dueDate": "2026-06-01T00:00:00Z"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"translationJobUid\": \"job-uid-1\", \"jobName\": \"Spring launch (sub-123)\", \"jobStatus\": \"AWAITING_AUTHORIZATION\"}}}"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.smartling.com/job-batches-api/v2/projects/proj1/batches",
+        "body": {
+          "authorize": true,
+          "translationJobUid": "job-uid-1",
+          "fileUris": [
+            "/example-org/example-site/docs/page.html",
+            "/example-org/example-site/fragments/nav.html"
+          ],
+          "localeWorkflows": [
+            {
+              "targetLocaleId": "de-DE",
+              "workflowUid": "wf1"
+            },
+            {
+              "targetLocaleId": "es-ES",
+              "workflowUid": "wf1"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"batchUid\": \"batch1\"}}}"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.smartling.com/job-batches-api/v2/projects/proj1/batches/batch1/file"
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {}}}"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.smartling.com/job-batches-api/v2/projects/proj1/batches/batch1/file"
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {}}}"
+      }
+    }
+  ]
+}

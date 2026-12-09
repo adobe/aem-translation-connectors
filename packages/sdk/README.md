@@ -48,6 +48,29 @@ connectors/{id}/
   | `token-exchange`, `oauth-client-credentials`, `oauth-password` | `tokenUrl` (https), credentials |
   | `platform-credential`, `user-session` | no credentials |
 
+  A `token-exchange` vendor with its own sign-in request can describe it with three more fields. The gateway signs in, caches the token, refreshes it, and adds it as a bearer token:
+
+  ```json
+  "auth": {
+    "profile": "token-exchange",
+    "tokenUrl": "https://api.vendor.example.com/auth/authenticate",
+    "credentials": [{ "name": "userIdentifier", "required": true }, { "name": "userSecret", "required": true }],
+    "tokenRequest": { "body": { "userIdentifier": "{{userIdentifier}}", "userSecret": "{{userSecret}}" } },
+    "tokenResponse": {
+      "accessToken": "/response/data/accessToken",
+      "expiresIn": "/response/data/expiresIn",
+      "refreshToken": "/response/data/refreshToken"
+    },
+    "refresh": { "url": "https://api.vendor.example.com/auth/refresh", "body": { "refreshToken": "{{refreshToken}}" } }
+  }
+  ```
+
+  - `tokenRequest.body`: the JSON body POSTed to `tokenUrl`. `{{name}}` stands for a declared credential.
+  - `tokenResponse`: JSON Pointers to the token, its lifetime in seconds, and the refresh token. Required with `tokenRequest`. Only `accessToken` is required.
+  - `refresh`: optional. The JSON body POSTed to `url` to get a new token. Its only placeholder is `{{refreshToken}}`. It needs `tokenRequest` and `tokenResponse.refreshToken`.
+
+  `buildTokenRequest`, `buildRefreshRequest`, and `readTokenResponse` apply these fields. The gateway can use them as they are.
+
 - Do not set `version`, `sdkContractVersion`, `integrity`, `options`, or `submitOptions`. The build sets them. `sdkContractVersion` is the contract version that the SDK implements. It changes only when the contract breaks, not with each SDK major.
 
 ### Options
@@ -103,7 +126,22 @@ Rules:
 - Return errors with `connectorError(code, message)`. Do not throw them. When `host.message` returns `{ error }`, return it as it is.
 - `state` holds vendor ids and cursors only. It is JSON, at most 64 KB, and never holds content or secrets. The host stores it and passes it to the next call.
 - Pass `submissionKey` to the vendor, so that `reconcile` can find the job after a crash.
+- Every input has `site: { org, site }`, the Experience Workspace site that makes the call. Use it to keep vendor names unique when several sites share one vendor account or project. It is not a secret, but don't use it in place of `options`.
 - Each call must finish in 15 s. Vendor work is async: submit, then poll with `status`.
+
+Some vendors take `multipart/form-data` uploads. `multipart(parts)` builds the body with a fixed boundary, so recorded fixtures stay stable. Contract v1 sends multipart bodies as base64, so the helper returns the body base64-encoded with `bodyEncoding: 'base64'`:
+
+```js
+import { multipart } from '@adobe/aem-translation-connector-sdk';
+
+const { body, bodyEncoding, contentType } = multipart([
+  { name: 'file', filename: 'page.html', contentType: 'text/html', value: item.content },
+  { name: 'fileType', value: 'html' },
+]);
+await host.message({ type: 'egress', method: 'POST', url, headers: { 'content-type': contentType }, body, bodyEncoding });
+```
+
+Repeat a name for array fields. Part values are text, sent as UTF-8.
 
 The `Connector` JSDoc type in [`src/contract.js`](src/contract.js) has every input and result shape.
 
@@ -156,6 +194,8 @@ await conformance({
 
 Run `npm run build` before the tests. The sample's `test` script does this.
 
+Each call gets `site: { org: 'example-org', site: 'example-site' }`. Pass `site` to `conformance` to change it.
+
 The suite checks:
 
 - The manifest is valid, and the module exports the contract methods. `cancel` must match `capabilities.cancel`.
@@ -168,6 +208,6 @@ The suite checks:
 
 ## Entry points
 
-- `@adobe/aem-translation-connector-sdk`: contract constants and types, error helpers, and the manifest schema and validator.
+- `@adobe/aem-translation-connector-sdk`: contract constants and types, error helpers, the manifest schema and validator, `multipart`, and the token-exchange helpers.
 - `@adobe/aem-translation-connector-sdk/testing`: `createFakeHost`, `HostPolicyError`, `loadInteractions`, and `conformance`.
 - `@adobe/aem-translation-connector-sdk/build`: `buildConnector()`, the API behind `aem-connector-build`.

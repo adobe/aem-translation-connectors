@@ -1,0 +1,17 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "DELETE",
+        "url": "https://api.smartling.com/jobs-api/v3/projects/proj1/jobs/job-uid-1/locales/es-ES"
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"processUid\": \"proc1\"}}}"
+      }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/projects-api/v2/projects/proj1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"projectId\": \"proj1\", \"accountUid\": \"acct1\", \"sourceLocaleId\": \"en-US\", \"targetLocales\": [{\"localeId\": \"de-DE\", \"enabled\": true}, {\"localeId\": \"es-ES\", \"enabled\": true}, {\"localeId\": \"fr-FR\", \"enabled\": false}]}}}"
+      }
+    }
+  ]
+}

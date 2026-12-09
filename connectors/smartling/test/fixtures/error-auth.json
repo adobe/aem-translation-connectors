@@ -1,0 +1,17 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/projects-api/v2/projects/proj1"
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"AUTHENTICATION_ERROR\", \"errors\": [{\"key\": \"authentication_error\", \"message\": \"Invalid token\"}]}}"
+      }
+    }
+  ]
+}

@@ -14,6 +14,7 @@ import Ajv from 'ajv';
 import {
   AUTH_PROFILES, DEFAULT_KINDS, ITEM_KINDS, LIMITS, SDK_CONTRACT_VERSION,
 } from './contract.js';
+import { templatePlaceholders } from './token-exchange.js';
 
 const HOST_PATTERN = '^(\\*\\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$';
 
@@ -42,9 +43,15 @@ const jsonSchema = { type: 'object' };
 
 const httpsUrl = { type: 'string', pattern: '^https://[^\\s]+$' };
 
+const jsonPointer = { type: 'string', pattern: '^(/([^~/]|~[01])*)*$' };
+
+const bodyTemplate = { type: 'object', minProperties: 1 };
+
 function forProfiles(profiles, then) {
   return { if: { properties: { profile: { enum: profiles } } }, then };
 }
+
+const TOKEN_EXCHANGE_FIELDS = ['tokenRequest', 'tokenResponse', 'refresh'];
 
 const auth = {
   type: 'object',
@@ -56,8 +63,45 @@ const auth = {
     header: { type: 'string', pattern: "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$" },
     tokenUrl: httpsUrl,
     authorizeUrl: { type: 'string', minLength: 1 },
+    tokenRequest: {
+      type: 'object',
+      required: ['body'],
+      additionalProperties: false,
+      properties: { body: bodyTemplate },
+    },
+    tokenResponse: {
+      type: 'object',
+      required: ['accessToken'],
+      additionalProperties: false,
+      properties: {
+        accessToken: jsonPointer,
+        expiresIn: jsonPointer,
+        refreshToken: jsonPointer,
+      },
+    },
+    refresh: {
+      type: 'object',
+      required: ['url', 'body'],
+      additionalProperties: false,
+      properties: { url: httpsUrl, body: bodyTemplate },
+    },
   },
   allOf: [
+    {
+      if: { not: { properties: { profile: { const: 'token-exchange' } } } },
+      then: { not: { anyOf: TOKEN_EXCHANGE_FIELDS.map((key) => ({ required: [key] })) } },
+    },
+    {
+      if: { required: ['tokenRequest'] },
+      then: { required: ['tokenResponse'] },
+    },
+    {
+      if: { required: ['refresh'] },
+      then: {
+        required: ['tokenRequest'],
+        properties: { tokenResponse: { type: 'object', required: ['refreshToken'] } },
+      },
+    },
     forProfiles(['api-key-header'], {
       required: ['credentials', 'header'],
       properties: { credentials: { maxItems: 1 } },
@@ -150,6 +194,14 @@ export function validateManifest(manifest, { built = false } = {}) {
   ['options', 'submitOptions']
     .filter((key) => manifest[key] && !schemaChecker.validateSchema(manifest[key]))
     .forEach((key) => errors.push(`/${key} is not a valid JSON Schema`));
+  const { credentials = [], tokenRequest, refresh } = manifest.auth;
+  const credentialNames = credentials.map(({ name }) => name);
+  templatePlaceholders(tokenRequest?.body)
+    .filter((name) => !credentialNames.includes(name))
+    .forEach((name) => errors.push(`/auth/tokenRequest/body uses {{${name}}}, which is not a credential`));
+  templatePlaceholders(refresh?.body)
+    .filter((name) => name !== 'refreshToken')
+    .forEach((name) => errors.push(`/auth/refresh/body uses {{${name}}}; only {{refreshToken}} is allowed`));
   const { kinds, maxAssetBytes } = manifest.capabilities;
   if (kinds.includes('asset')) {
     if (!manifest.signedUrlHosts) {
