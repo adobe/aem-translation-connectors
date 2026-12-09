@@ -240,4 +240,23 @@ describe('conformance', () => {
     const results = await run({ connector, timeoutMs: 20 });
     assert.strictEqual(results['methods > languages'], 'languages took over 20 ms');
   });
+
+  it('passes the site to every method', async () => {
+    const seen = {};
+    const base = makeConnector();
+    const connector = Object.fromEntries(Object.entries(base).map(([name, fn]) => [
+      name,
+      (input, host) => {
+        seen[name] = input.site;
+        return fn(input, host);
+      },
+    ]));
+    await run({ connector });
+    const defaults = { org: 'example-org', site: 'example-site' };
+    assert.deepStrictEqual(Object.keys(seen).sort(), Object.keys(base).sort());
+    Object.values(seen).forEach((site) => assert.deepStrictEqual(site, defaults));
+
+    await run({ connector, site: { org: 'acme', site: 'www' } });
+    assert.deepStrictEqual(seen.status, { org: 'acme', site: 'www' });
+  });
 });

@@ -173,4 +173,81 @@ describe('validateManifest', () => {
     const context = [{ name: 'glossary', required: false }, { name: 'brief' }];
     assert.strictEqual(validateManifest(manifest({ context })).valid, true);
   });
+
+  describe('token-exchange request and response mapping', () => {
+    const exchange = (extra = {}) => ({
+      profile: 'token-exchange',
+      tokenUrl: 'https://auth.example.com/authenticate',
+      credentials: [{ name: 'user', required: true }, { name: 'secret', required: true }],
+      tokenRequest: { body: { userIdentifier: '{{user}}', userSecret: '{{secret}}' } },
+      tokenResponse: {
+        accessToken: '/response/data/accessToken',
+        expiresIn: '/response/data/expiresIn',
+        refreshToken: '/response/data/refreshToken',
+      },
+      refresh: {
+        url: 'https://auth.example.com/authenticate/refresh',
+        body: { refreshToken: '{{refreshToken}}' },
+      },
+      ...extra,
+    });
+
+    it('accepts a full mapping', () => {
+      assert.deepStrictEqual(validateManifest(manifest({ auth: exchange() })).errors, []);
+    });
+
+    it('rejects the mapping on other profiles', () => {
+      const auth = {
+        ...manifest().auth,
+        tokenResponse: { accessToken: '/access_token' },
+      };
+      assert.strictEqual(validateManifest(manifest({ auth })).valid, false);
+    });
+
+    it('requires tokenResponse with tokenRequest', () => {
+      const auth = exchange();
+      delete auth.tokenResponse;
+      delete auth.refresh;
+      assert.deepStrictEqual(validateManifest(manifest({ auth })).errors, [
+        "/auth must have required property 'tokenResponse'",
+      ]);
+    });
+
+    it('requires tokenRequest and a refreshToken pointer with refresh', () => {
+      const noRequest = exchange();
+      delete noRequest.tokenRequest;
+      assert.deepStrictEqual(validateManifest(manifest({ auth: noRequest })).errors, [
+        "/auth must have required property 'tokenRequest'",
+      ]);
+      const noPointer = exchange({ tokenResponse: { accessToken: '/a' } });
+      assert.deepStrictEqual(validateManifest(manifest({ auth: noPointer })).errors, [
+        "/auth/tokenResponse must have required property 'refreshToken'",
+      ]);
+    });
+
+    it('rejects pointers that are not JSON Pointers', () => {
+      const auth = exchange({ tokenResponse: { accessToken: 'response.data.accessToken' } });
+      assert.strictEqual(validateManifest(manifest({ auth })).valid, false);
+    });
+
+    it('rejects placeholders that are not credentials', () => {
+      const auth = exchange({
+        tokenRequest: { body: { user: '{{user}}', key: '{{apiKey}}' } },
+        refresh: { url: 'https://auth.example.com/r', body: { token: '{{user}}' } },
+      });
+      assert.deepStrictEqual(validateManifest(manifest({ auth })).errors, [
+        '/auth/tokenRequest/body uses {{apiKey}}, which is not a credential',
+        '/auth/refresh/body uses {{user}}; only {{refreshToken}} is allowed',
+      ]);
+    });
+
+    it('still accepts token-exchange without a mapping', () => {
+      const auth = {
+        profile: 'token-exchange',
+        tokenUrl: 'https://auth.example.com/token',
+        credentials: [{ name: 'id' }],
+      };
+      assert.strictEqual(validateManifest(manifest({ auth })).valid, true);
+    });
+  });
 });

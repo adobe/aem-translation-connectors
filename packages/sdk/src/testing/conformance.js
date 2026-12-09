@@ -39,6 +39,8 @@ function withTimeout(promise, ms, label) {
 
 const roundTrip = (value) => JSON.parse(JSON.stringify(value));
 
+export const DEFAULT_SITE = Object.freeze({ org: 'example-org', site: 'example-site' });
+
 /**
  * Registers the suite for a loaded connector. `conformance` wraps it.
  *
@@ -48,6 +50,7 @@ const roundTrip = (value) => JSON.parse(JSON.stringify(value));
  * @param {string|URL} [opts.entry] The file to scan for banned globals.
  * @param {boolean} [opts.allowImports] Set when `entry` is unbundled source.
  * @param {object} [opts.options] Site options for every call.
+ * @param {{ org: string, site: string }} [opts.site] The site for every call.
  * @param {object} opts.scenarios Inputs and recorded interactions for each method:
  *   `languages`, `submit`, `status`, `fetch`, and `cancel` and `reconcile` when the
  *   connector has them. `errors` is a list of `{ name, method, input?, interactions, code }`.
@@ -61,6 +64,7 @@ export function registerSuite({
   entry,
   allowImports = false,
   options = {},
+  site = DEFAULT_SITE,
   scenarios = {},
   timeoutMs = LIMITS.workerTimeoutMs,
   describe = globalThis.describe,
@@ -79,7 +83,7 @@ export function registerSuite({
       },
     };
     const result = await withTimeout(
-      connector[method]({ options, ...structuredClone(input) }, host),
+      connector[method]({ site: structuredClone(site), options, ...structuredClone(input) }, host),
       timeoutMs,
       method,
     );
@@ -219,6 +223,8 @@ async function withFixture(scenario, fixtures) {
  * @param {object} opts
  * @param {string|URL} opts.dir The connector folder.
  * @param {object} [opts.options] Site options for every call.
+ * @param {{ org: string, site: string }} [opts.site] The site for every call. Defaults to
+ *   `example-org` and `example-site`.
  * @param {object} opts.scenarios One entry per method: `languages`, `submit`, `status`,
  *   `fetch`, and `cancel` and `reconcile` when the connector has them. An entry is a fixture
  *   name, or `{ fixture, ...inputs }`: `submit` needs `input`, `fetch` and `cancel` take
