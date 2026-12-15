@@ -41,7 +41,7 @@ const submitInput = {
     },
   ],
   targets: ['de-DE', 'es-ES'],
-  dueDate: '2026-06-01T00:00:00Z',
+  dueDate: '2026-12-31T00:00:00Z',
   submissionKey: 'sub-123',
   submitOptions: { projectId: 'proj1', autoAuthorize: true, workflowUid: 'wf1' },
 };

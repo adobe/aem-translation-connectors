@@ -94,7 +94,7 @@ Notes:
 - `src/options.js` and `src/submit-options.js`: the option schemas.
 - `test/conformance.test.js`: the conformance suite.
 - `test/connector.test.js`: unit tests for behavior that the suite doesn't cover.
-- `test/fixtures/`: hand-written interactions, based on the Smartling OpenAPI spec. They have not been checked against the live API yet. Replace them with responses captured from the Smartling sandbox when you can.
+- `test/fixtures/`: interactions captured from the Smartling sandbox, with ids and names replaced and bodies trimmed to the fields the connector reads. `error-rate.json` (429) and `error-vendor.json` (500) are hand-written from the documented error shape, because the sandbox can't produce them.
 
 ## Commands
 

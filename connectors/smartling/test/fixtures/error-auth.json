@@ -10,7 +10,7 @@
         "headers": {
           "content-type": "application/json"
         },
-        "body": "{\"response\": {\"code\": \"AUTHENTICATION_ERROR\", \"errors\": [{\"key\": \"authentication_error\", \"message\": \"Invalid token\"}]}}"
+        "body": "{\"response\":{\"code\":\"AUTHENTICATION_ERROR\",\"errors\":[{\"key\":\"invalid_token\",\"message\":\"Token is missing.\"}]}}"
       }
     }
   ]

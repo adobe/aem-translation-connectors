@@ -10,7 +10,7 @@
         "headers": {
           "content-type": "application/json"
         },
-        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"processUid\": \"proc1\"}}}"
+        "body": "{\"response\":{\"code\":\"ACCEPTED\",\"data\":{\"message\":\"This process will continue asynchronously and may take up to a few minutes\",\"processUid\":\"proc1\"}}}"
       }
     }
   ]

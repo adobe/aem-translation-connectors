@@ -10,41 +10,7 @@
         "headers": {
           "content-type": "application/json"
         },
-        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"projectId\": \"proj1\", \"accountUid\": \"acct1\", \"sourceLocaleId\": \"en-US\", \"targetLocales\": [{\"localeId\": \"de-DE\", \"enabled\": true}, {\"localeId\": \"es-ES\", \"enabled\": true}, {\"localeId\": \"fr-FR\", \"enabled\": false}]}}}"
-      }
-    },
-    {
-      "request": {
-        "method": "POST",
-        "url": "https://api.smartling.com/workflows-api/v3/accounts/acct1/workflows",
-        "body": {
-          "projectId": "proj1",
-          "limit": 500
-        }
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "content-type": "application/json"
-        },
-        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"totalCount\": 1, \"items\": [{\"workflowUid\": \"wf1\", \"workflowName\": \"Translation\", \"projectId\": \"proj1\", \"localePairs\": [{\"sourceLocaleId\": \"en-US\", \"targetLocaleIds\": [\"de-DE\", \"es-ES\"]}]}]}}}"
-      }
-    },
-    {
-      "request": {
-        "method": "POST",
-        "url": "https://api.smartling.com/workflows-api/v3/accounts/acct1/workflows",
-        "body": {
-          "localePairManagementType": "CUSTOM",
-          "limit": 500
-        }
-      },
-      "response": {
-        "status": 200,
-        "headers": {
-          "content-type": "application/json"
-        },
-        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"totalCount\": 2, \"items\": [{\"workflowUid\": \"wf2\", \"workflowName\": \"Review\", \"localePairs\": [{\"sourceLocaleId\": \"en-US\", \"targetLocaleIds\": [\"de-DE\"]}]}, {\"workflowUid\": \"wf3\", \"workflowName\": \"Other project\", \"projectId\": \"proj2\", \"localePairs\": [{\"sourceLocaleId\": \"en-US\", \"targetLocaleIds\": [\"de-DE\"]}]}]}}}"
+        "body": "{\"response\":{\"code\":\"SUCCESS\",\"data\":{\"projectId\":\"proj1\",\"projectName\":\"Example project\",\"accountUid\":\"acct1\",\"archived\":false,\"targetLocales\":[{\"localeId\":\"zh-CN\",\"enabled\":true},{\"localeId\":\"zh-HK\",\"enabled\":true},{\"localeId\":\"fr-CA\",\"enabled\":true},{\"localeId\":\"fr-FR\",\"enabled\":true},{\"localeId\":\"de-DE\",\"enabled\":true},{\"localeId\":\"it-IT\",\"enabled\":true},{\"localeId\":\"es-MX\",\"enabled\":true},{\"localeId\":\"es-ES\",\"enabled\":true}],\"sourceLocaleId\":\"en-US\"}}}"
       }
     },
     {
@@ -61,7 +27,41 @@
         "headers": {
           "content-type": "application/json"
         },
-        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"totalCount\": 1, \"items\": [{\"workflowUid\": \"wf4\", \"workflowName\": \"French source\", \"localePairs\": [{\"sourceLocaleId\": \"fr-FR\", \"targetLocaleIds\": [\"de-DE\"]}]}]}}}"
+        "body": "{\"response\":{\"code\":\"SUCCESS\",\"data\":{\"totalCount\":6,\"items\":[{\"workflowUid\":\"wf2\",\"workflowName\":\"Smartling Language Services: Transcreation (Short Form Creative)\",\"projectId\":null,\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]},{\"workflowUid\":\"wf3\",\"workflowName\":\"Human Translation + Editing by Smartling Language Services\",\"projectId\":null,\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]},{\"workflowUid\":\"wf4\",\"workflowName\":\"Smartling Language Services: Creative Translation (Long form Creative)\",\"projectId\":null,\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]},{\"workflowUid\":\"wf5\",\"workflowName\":\"Example Workflow\",\"projectId\":\"proj1\",\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]},{\"workflowUid\":\"wf1\",\"workflowName\":\"Machine Translation by Smartling Auto Select\",\"projectId\":null,\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]},{\"workflowUid\":\"wf6\",\"workflowName\":\"Smartling Language Services: AI Powered Human Translation\",\"projectId\":null,\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]}]}}}"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.smartling.com/workflows-api/v3/accounts/acct1/workflows",
+        "body": {
+          "projectId": "proj1",
+          "limit": 500
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\":{\"code\":\"SUCCESS\",\"data\":{\"totalCount\":6,\"items\":[{\"workflowUid\":\"wf2\",\"workflowName\":\"Smartling Language Services: Transcreation (Short Form Creative)\",\"projectId\":null,\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]},{\"workflowUid\":\"wf3\",\"workflowName\":\"Human Translation + Editing by Smartling Language Services\",\"projectId\":null,\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]},{\"workflowUid\":\"wf4\",\"workflowName\":\"Smartling Language Services: Creative Translation (Long form Creative)\",\"projectId\":null,\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]},{\"workflowUid\":\"wf5\",\"workflowName\":\"Example Workflow\",\"projectId\":\"proj1\",\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]},{\"workflowUid\":\"wf1\",\"workflowName\":\"Machine Translation by Smartling Auto Select\",\"projectId\":null,\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]},{\"workflowUid\":\"wf6\",\"workflowName\":\"Smartling Language Services: AI Powered Human Translation\",\"projectId\":null,\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]}]}}}"
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.smartling.com/workflows-api/v3/accounts/acct1/workflows",
+        "body": {
+          "localePairManagementType": "CUSTOM",
+          "limit": 500
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\":{\"code\":\"SUCCESS\",\"data\":{\"totalCount\":5,\"items\":[{\"workflowUid\":\"wf2\",\"workflowName\":\"Smartling Language Services: Transcreation (Short Form Creative)\",\"projectId\":null,\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]},{\"workflowUid\":\"wf3\",\"workflowName\":\"Human Translation + Editing by Smartling Language Services\",\"projectId\":null,\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]},{\"workflowUid\":\"wf4\",\"workflowName\":\"Smartling Language Services: Creative Translation (Long form Creative)\",\"projectId\":null,\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]},{\"workflowUid\":\"wf1\",\"workflowName\":\"Machine Translation by Smartling Auto Select\",\"projectId\":null,\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]},{\"workflowUid\":\"wf6\",\"workflowName\":\"Smartling Language Services: AI Powered Human Translation\",\"projectId\":null,\"localePairs\":[{\"sourceLocaleId\":\"en-US\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\",\"fr-FR\",\"it-IT\",\"es-MX\",\"zh-CN\",\"fr-CA\",\"zh-HK\"]}]}]}}}"
       }
     }
   ]

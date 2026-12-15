@@ -10,7 +10,7 @@
         "headers": {
           "content-type": "application/json"
         },
-        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"projectId\": \"proj1\", \"accountUid\": \"acct1\", \"sourceLocaleId\": \"en-US\", \"targetLocales\": [{\"localeId\": \"de-DE\", \"enabled\": true}, {\"localeId\": \"es-ES\", \"enabled\": true}, {\"localeId\": \"fr-FR\", \"enabled\": false}]}}}"
+        "body": "{\"response\":{\"code\":\"SUCCESS\",\"data\":{\"projectId\":\"proj1\",\"projectName\":\"Example project\",\"accountUid\":\"acct1\",\"archived\":false,\"targetLocales\":[{\"localeId\":\"zh-CN\",\"enabled\":true},{\"localeId\":\"zh-HK\",\"enabled\":true},{\"localeId\":\"fr-CA\",\"enabled\":true},{\"localeId\":\"fr-FR\",\"enabled\":true},{\"localeId\":\"de-DE\",\"enabled\":true},{\"localeId\":\"it-IT\",\"enabled\":true},{\"localeId\":\"es-MX\",\"enabled\":true},{\"localeId\":\"es-ES\",\"enabled\":true}],\"sourceLocaleId\":\"en-US\"}}}"
       }
     },
     {
@@ -29,7 +29,7 @@
         "headers": {
           "content-type": "application/json"
         },
-        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"totalCount\": 0, \"items\": []}}}"
+        "body": "{\"response\":{\"code\":\"SUCCESS\",\"data\":{\"totalCount\":0,\"items\":[]}}}"
       }
     }
   ]

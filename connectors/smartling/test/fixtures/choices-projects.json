@@ -10,7 +10,7 @@
         "headers": {
           "content-type": "application/json"
         },
-        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"totalCount\": 3, \"items\": [{\"projectId\": \"proj1\", \"projectName\": \"Website\", \"accountUid\": \"acct1\", \"archived\": false}, {\"projectId\": \"proj2\", \"projectName\": \"Docs\", \"accountUid\": \"acct1\", \"archived\": false}, {\"projectId\": \"old\", \"projectName\": \"Old site\", \"accountUid\": \"acct1\", \"archived\": true}]}}}"
+        "body": "{\"response\":{\"code\":\"SUCCESS\",\"data\":{\"totalCount\":1,\"items\":[{\"projectId\":\"proj1\",\"projectName\":\"Example project\",\"accountUid\":\"acct1\",\"archived\":false,\"sourceLocaleId\":\"en-US\"}]}}}"
       }
     }
   ]

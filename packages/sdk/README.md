@@ -187,7 +187,7 @@ The build bundles `src/connector.js` into one self-contained ES module, `dist/co
 
 The fake host answers each `host.message` call from recorded interactions. Tests need no network and no credentials.
 
-Write the interactions from the vendor's API docs, or capture real responses from the vendor sandbox. Remove credentials, tokens, and customer content before you commit a fixture.
+Capture the interactions from the vendor sandbox, then trim them to the fields the connector reads. Remove credentials, tokens, account details, and customer content before you commit a fixture.
 
 ```js
 import { createFakeHost, loadInteractions } from '@adobe/aem-translation-connector-sdk/testing';
@@ -236,7 +236,7 @@ The suite checks:
 - Each error scenario returns the expected error code.
 - Each `x-choices` field has a `choices` scenario, and each result is a list of `{ value, label }`.
 
-Fixtures written from the vendor's API spec are fine. They prove the connector follows the spec, not that the live API behaves the same. Replace them with responses captured from the vendor sandbox when you can. The suite fails on unused interactions, so methods that call in parallel need an interaction for every call, even in error fixtures.
+Capture fixtures from the vendor sandbox. A fixture written from the vendor's spec proves only that the connector follows the spec, not that the live API behaves the same. Hand-write a fixture only for a response the sandbox can't produce, such as a rate limit. The suite fails on unused interactions, so methods that call in parallel need an interaction for every call, even in error fixtures.
 
 ## Changes to the issue #1 contract
 

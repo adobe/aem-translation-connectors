@@ -10,7 +10,7 @@
         "headers": {
           "content-type": "text/html"
         },
-        "body": "<html><body><h1>Fr\u00fchlingsstart</h1></body></html>"
+        "body": "<html><body><h1>Frühjahrsstart</h1><p>Unsere neue Reihe ist da.</p></body></html>"
       }
     },
     {
@@ -23,7 +23,7 @@
         "headers": {
           "content-type": "text/html"
         },
-        "body": "<html><body><nav>Startseite</nav></body></html>"
+        "body": "<html><body><nav>Zuhause</nav></body></html>"
       }
     }
   ]
