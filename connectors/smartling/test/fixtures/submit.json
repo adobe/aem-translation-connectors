@@ -62,8 +62,8 @@
           "authorize": true,
           "translationJobUid": "job-uid-1",
           "fileUris": [
-            "/example-org/example-site/docs/page.html",
-            "/example-org/example-site/fragments/nav.html"
+            "/example-org/example-site/sub-123/docs/page.html",
+            "/example-org/example-site/sub-123/fragments/nav.html"
           ],
           "localeWorkflows": [
             {

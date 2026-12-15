@@ -17,7 +17,7 @@ const state = {
   jobUid: 'job-uid-1',
   autoAuthorize: true,
   workflowUid: 'wf1',
-  prefix: '/example-org/example-site',
+  prefix: '/example-org/example-site/sub-123',
   targets: ['de-DE', 'es-ES'],
   files: { p1: '/docs/page.html', p2: '/fragments/nav.html' },
 };

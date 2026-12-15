@@ -26,6 +26,19 @@ function vendorMessage(body, fallback) {
   }
 }
 
+// Retry-After is either whole seconds or an HTTP date.
+function retryAfterSeconds(value) {
+  const text = String(value ?? '').trim();
+  if (/^\d+$/.test(text)) {
+    return Number(text);
+  }
+  const date = Date.parse(text);
+  if (Number.isNaN(date)) {
+    return 60;
+  }
+  return Math.max(0, Math.ceil((date - Date.now()) / 1000));
+}
+
 async function call(host, method, path, {
   json, body, bodyEncoding, contentType, raw = false,
 } = {}) {
@@ -53,7 +66,7 @@ async function call(host, method, path, {
   }
   if (res.status === 429) {
     return connectorError('rate-limited', 'Smartling rate limit reached', {
-      retryAfter: Number(res.headers?.['retry-after'] ?? 60),
+      retryAfter: retryAfterSeconds(res.headers?.['retry-after']),
     });
   }
   if (res.status === 404) {
@@ -93,6 +106,9 @@ const PROJECTS_PAGE_SIZE = 500;
 const PROJECTS_MAX_PAGES = 20;
 const WORKFLOWS_LIMIT = 500;
 const INACTIVE_JOB_STATUSES = new Set(['CANCELLED', 'CLOSED', 'DELETED']);
+const ACTIVE_JOB_STATUSES = ['DRAFT', 'AWAITING_AUTHORIZATION', 'IN_PROGRESS', 'COMPLETED'];
+const LIST_PAGE_SIZE = 100;
+const LIST_MAX_PAGES = 10;
 const FAILED_FILE_STATUSES = new Set(['UPLOAD_FAILED', 'ATTACH_FAILED', 'CANCELED']);
 
 function resolveOptions(options = {}, submitOptions = {}) {
@@ -107,8 +123,9 @@ function resolveOptions(options = {}, submitOptions = {}) {
   };
 }
 
-function filePrefix(site) {
-  return `/${site.org}/${site.site}`;
+// The submission key keeps separate jobs on the same page from overwriting each other's file.
+function filePrefix(site, submissionKey) {
+  return `/${site.org}/${site.site}/${submissionKey}`;
 }
 
 // Smartling needs an extension to detect the file type, so extensionless pages get `.html`.
@@ -120,6 +137,18 @@ function toFilePath(path) {
 
 function filesFor(items) {
   return Object.fromEntries(items.map(({ id, path }) => [id, toFilePath(path)]));
+}
+
+function duplicatePaths(items) {
+  const seen = new Map();
+  for (const { path } of items) {
+    const file = toFilePath(path);
+    if (seen.has(file) && seen.get(file) !== path) {
+      return connectorError('invalid-content', `Pages ${seen.get(file)} and ${path} would use the same Smartling file.`);
+    }
+    seen.set(file, path);
+  }
+  return null;
 }
 
 function fileUri(state, id) {
@@ -155,26 +184,43 @@ async function resolveAccount(host, options = {}) {
   return { accountUid: project.data.accountUid, project: project.data };
 }
 
-// Lists the account's non-archived projects. A failed later page or the page cap marks the
-// list incomplete; a failed first page is an error.
-async function listProjects(host, accountUid) {
+// Follows offset and limit until totalCount is reached. On a failed page it returns the error
+// with the items read so far. Hitting the page cap marks the list incomplete.
+async function listPages(host, path, pageSize, maxPages) {
   const items = [];
-  for (let page = 0; page < PROJECTS_MAX_PAGES; page += 1) {
+  const sep = path.includes('?') ? '&' : '?';
+  for (let page = 0; page < maxPages; page += 1) {
     // eslint-disable-next-line no-await-in-loop
-    const res = await call(host, 'GET', `/accounts-api/v2/accounts/${q(accountUid)}/projects?offset=${items.length}&limit=${PROJECTS_PAGE_SIZE}`);
+    const res = await call(host, 'GET', `${path}${sep}offset=${items.length}&limit=${pageSize}`);
     if (res.error) {
-      return page === 0 ? res : { items: items.filter((p) => !p.archived), incomplete: true };
+      return { error: res.error, items };
     }
     const pageItems = res.data.items ?? [];
     items.push(...pageItems);
     const done = !pageItems.length || (Number.isFinite(res.data.totalCount)
       ? items.length >= res.data.totalCount
-      : pageItems.length < PROJECTS_PAGE_SIZE);
+      : pageItems.length < pageSize);
     if (done) {
-      return { items: items.filter((p) => !p.archived), incomplete: false };
+      return { items, incomplete: false };
     }
   }
-  return { items: items.filter((p) => !p.archived), incomplete: true };
+  return { items, incomplete: true };
+}
+
+// Lists the account's non-archived projects. A failed later page or the page cap marks the
+// list incomplete; a failed first page is an error.
+async function listProjects(host, accountUid) {
+  const res = await listPages(
+    host,
+    `/accounts-api/v2/accounts/${q(accountUid)}/projects`,
+    PROJECTS_PAGE_SIZE,
+    PROJECTS_MAX_PAGES,
+  );
+  if (res.error && !res.items.length) {
+    return { error: res.error };
+  }
+  const items = res.items.filter((p) => !p.archived);
+  return { items, incomplete: Boolean(res.error || res.incomplete) };
 }
 
 function enabledTargets(project) {
@@ -273,13 +319,16 @@ async function startJob(host, {
   return { jobUid: job.data.translationJobUid };
 }
 
-function newState(site, resolved, jobUid, items, targets) {
+function newState({
+  site, submissionKey, resolved, jobUid, batchUid, items, targets,
+}) {
   return {
     projectId: resolved.projectId,
     jobUid,
+    ...(batchUid ? { batchUid } : {}),
     autoAuthorize: resolved.autoAuthorize,
     ...(resolved.workflowUid ? { workflowUid: resolved.workflowUid } : {}),
-    prefix: filePrefix(site),
+    prefix: filePrefix(site, submissionKey),
     targets,
     files: filesFor(items),
   };
@@ -293,13 +342,19 @@ async function submit({
   if (resolved.error) {
     return resolved;
   }
+  const duplicate = duplicatePaths(items);
+  if (duplicate) {
+    return duplicate;
+  }
   const started = await startJob(host, {
     resolved, title, targets, dueDate, submissionKey,
   });
   if (started.error) {
     return started;
   }
-  const state = newState(site, resolved, started.jobUid, items, targets);
+  const state = newState({
+    site, submissionKey, resolved, jobUid: started.jobUid, items, targets,
+  });
   const uris = items.map(({ id }) => fileUri(state, id));
 
   const localeWorkflows = state.autoAuthorize && state.workflowUid
@@ -316,6 +371,7 @@ async function submit({
   if (batch.error) {
     return batch;
   }
+  state.batchUid = batch.data.batchUid;
 
   // Smartling starts the batch once every declared file is uploaded, so stop at the first failure.
   const uploadPath = `/job-batches-api/v2/projects/${q(state.projectId)}/batches/${q(batch.data.batchUid)}/file`;
@@ -339,11 +395,19 @@ async function submit({
 }
 
 async function batchFiles(host, projectId, jobUid) {
-  const list = await call(host, 'GET', `/job-batches-api/v2/projects/${q(projectId)}/batches?translationJobUid=${q(jobUid)}`);
+  const list = await listPages(
+    host,
+    `/job-batches-api/v2/projects/${q(projectId)}/batches?translationJobUid=${q(jobUid)}`,
+    LIST_PAGE_SIZE,
+    LIST_MAX_PAGES,
+  );
   if (list.error) {
-    return list;
+    return { error: list.error };
   }
-  const details = await mapLimit(list.data.items ?? [], STATUS_CONCURRENCY, ({ batchUid }) => call(
+  if (list.incomplete) {
+    return connectorError('vendor-error', `Job ${jobUid} has too many batches to check.`);
+  }
+  const details = await mapLimit(list.items, STATUS_CONCURRENCY, ({ batchUid }) => call(
     host,
     'GET',
     `/job-batches-api/v2/projects/${q(projectId)}/batches/${q(batchUid)}`,
@@ -352,7 +416,9 @@ async function batchFiles(host, projectId, jobUid) {
   if (failed) {
     return failed;
   }
-  return { files: details.flatMap(({ data }) => data.files ?? []) };
+  return {
+    batches: details.map(({ data }) => ({ batchUid: data.batchUid, files: data.files ?? [] })),
+  };
 }
 
 // Finds the job from an interrupted submit. The job counts only if every file was uploaded.
@@ -364,32 +430,45 @@ async function reconcile({
   if (resolved.error) {
     return resolved;
   }
-  const res = await call(host, 'GET', `/jobs-api/v3/projects/${q(resolved.projectId)}/jobs?jobName=${q(submissionKey)}`);
+  const statuses = ACTIVE_JOB_STATUSES.map((s) => `&translationJobStatus=${s}`).join('');
+  const res = await listPages(
+    host,
+    `/jobs-api/v3/projects/${q(resolved.projectId)}/jobs?jobName=${q(submissionKey)}${statuses}`,
+    LIST_PAGE_SIZE,
+    LIST_MAX_PAGES,
+  );
   if (res.error) {
-    return res;
+    return { error: res.error };
   }
-  const job = (res.data.items ?? []).find((item) => item.referenceNumber === submissionKey
+  const job = res.items.find((item) => item.referenceNumber === submissionKey
     && !INACTIVE_JOB_STATUSES.has(item.jobStatus));
   if (!job) {
-    return { notFound: true };
+    // Without the full list, notFound could make the host submit a duplicate job.
+    return res.incomplete
+      ? connectorError('vendor-error', `Too many jobs match ${submissionKey} to check.`)
+      : { notFound: true };
   }
-  const state = newState(
+  const state = newState({
     site,
+    submissionKey,
     resolved,
-    job.translationJobUid,
+    jobUid: job.translationJobUid,
     items,
-    targets.length ? targets : (job.targetLocaleIds ?? []),
-  );
-  const batches = await batchFiles(host, state.projectId, state.jobUid);
-  if (batches.error) {
-    return batches;
+    targets: targets.length ? targets : (job.targetLocaleIds ?? []),
+  });
+  const found = await batchFiles(host, state.projectId, state.jobUid);
+  if (found.error) {
+    return found;
   }
-  const uploaded = new Set(batches.files
-    .filter((file) => !FAILED_FILE_STATUSES.has(file.status))
-    .map((file) => file.fileUri));
-  const complete = items.length > 0 && items.every(({ id }) => uploaded.has(fileUri(state, id)));
-  if (complete) {
-    return { state };
+  const uris = items.map(({ id }) => fileUri(state, id));
+  const batch = found.batches.find(({ files }) => {
+    const uploaded = new Set(files
+      .filter((file) => !FAILED_FILE_STATUSES.has(file.status))
+      .map((file) => file.fileUri));
+    return uris.length > 0 && uris.every((uri) => uploaded.has(uri));
+  });
+  if (batch) {
+    return { state: { ...state, batchUid: batch.batchUid } };
   }
   const cancelled = await call(host, 'POST', `${jobPath(state)}/cancel`, {
     json: { reason: 'Incomplete upload, resubmitting' },
@@ -494,14 +573,18 @@ function withoutPendingCancel(state, lang) {
   return cancels ? { ...rest, cancels } : rest;
 }
 
-// Checks each pending locale cancel once. Smartling may forget a finished process, so a
+// Checks each pending cancel process once. Smartling may forget a finished process, so a
 // missing process falls back to the job's locales.
 async function settleCancels(host, prior) {
   let state = prior;
   let job;
+  const processes = new Map();
   for (const [lang, processUid] of Object.entries(prior.cancels ?? {})) {
-    // eslint-disable-next-line no-await-in-loop
-    const res = await call(host, 'GET', `${jobPath(state)}/processes/${q(processUid)}`);
+    if (!processes.has(processUid)) {
+      // eslint-disable-next-line no-await-in-loop
+      processes.set(processUid, await call(host, 'GET', `${jobPath(state)}/processes/${q(processUid)}`));
+    }
+    const res = processes.get(processUid);
     if (res.error && res.error.code !== 'not-found') {
       return res;
     }
@@ -518,9 +601,9 @@ async function settleCancels(host, prior) {
           return job;
         }
       }
-      state = (job.data.targetLocaleIds ?? []).includes(lang)
-        ? withoutPendingCancel(state, lang)
-        : withCancelled(state, [lang]);
+      const gone = job.data.jobStatus === 'CANCELLED'
+        || !(job.data.targetLocaleIds ?? []).includes(lang);
+      state = gone ? withCancelled(state, [lang]) : withoutPendingCancel(state, lang);
     }
   }
   return { state };
@@ -550,10 +633,28 @@ function itemStatus(fileStatus, lang, autoAuthorize) {
   if (pct >= 100) {
     return { status: 'ready', percent: 100 };
   }
-  if (!autoAuthorize && !locale.authorizedStringCount && !locale.completedStringCount) {
+  const authorized = locale.authorizedStringCount ?? 0;
+  const unauthorized = total - (locale.excludedStringCount ?? 0)
+    - (locale.completedStringCount ?? 0) - authorized;
+  if (!autoAuthorize && !authorized && unauthorized > 0) {
     return { status: 'awaiting-authorization', percent: pct };
   }
   return { status: 'in-progress', percent: pct };
+}
+
+// A file the batch failed to upload or attach never gets a file status, so ask the batch.
+async function rejectedFiles(host, state, missing) {
+  if (!missing.length || !state.batchUid) {
+    return { ids: new Set() };
+  }
+  const res = await call(host, 'GET', `/job-batches-api/v2/projects/${q(state.projectId)}/batches/${q(state.batchUid)}`);
+  if (res.error) {
+    return res.error.code === 'not-found' ? { ids: new Set() } : res;
+  }
+  const failedUris = new Set((res.data.files ?? [])
+    .filter((file) => FAILED_FILE_STATUSES.has(file.status))
+    .map((file) => file.fileUri));
+  return { ids: new Set(missing.filter((id) => failedUris.has(fileUri(state, id)))) };
 }
 
 async function status({ state: prior }, host) {
@@ -573,6 +674,10 @@ async function status({ state: prior }, host) {
   if (failed) {
     return failed;
   }
+  const rejected = await rejectedFiles(host, state, ids.filter((id, i) => fileStatuses[i].error));
+  if (rejected.error) {
+    return rejected;
+  }
 
   const items = [];
   let sum = 0;
@@ -582,6 +687,10 @@ async function status({ state: prior }, host) {
       if (cancelled.has(lang)) {
         items.push({ id, lang, status: 'cancelled' });
         sum += 100;
+        return;
+      }
+      if (rejected.ids.has(id)) {
+        items.push({ id, lang, status: 'failed' });
         return;
       }
       const result = itemStatus(fileStatus, lang, state.autoAuthorize);
@@ -612,6 +721,19 @@ async function fetch({ state, lang, ids }, host) {
   return { state, items: ids.map((id, i) => ({ id, lang, html: results[i].text })) };
 }
 
+// A 202 means Smartling cancels in the background; `status` settles the process later.
+function asyncCancel(state, res, langs) {
+  if (res.status !== 202) {
+    return { state: withCancelled(state, langs) };
+  }
+  const { processUid } = res.data ?? {};
+  if (!processUid) {
+    return connectorError('vendor-error', 'Smartling accepted the cancel but returned no process id to track it');
+  }
+  const cancels = langs.reduce((acc, lang) => ({ ...acc, [lang]: processUid }), state.cancels);
+  return { state: { ...state, cancels } };
+}
+
 async function cancel({ state, lang }, host) {
   if (!lang) {
     const res = await call(host, 'POST', `${jobPath(state)}/cancel`, {
@@ -620,16 +742,14 @@ async function cancel({ state, lang }, host) {
     if (res.error) {
       return res;
     }
-    return { state: withCancelled(state, state.targets) };
+    const open = state.targets.filter((target) => !state.cancelled?.includes(target));
+    return asyncCancel(state, res, open);
   }
   const res = await call(host, 'DELETE', `${jobPath(state)}/locales/${q(lang)}`);
   if (res.error) {
     return res;
   }
-  if (res.status === 202 && res.data.processUid) {
-    return { state: { ...state, cancels: { ...state.cancels, [lang]: res.data.processUid } } };
-  }
-  return { state: withCancelled(state, [lang]) };
+  return asyncCancel(state, res, [lang]);
 }
 
 export default {

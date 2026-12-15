@@ -42,7 +42,7 @@ const baseState = {
   projectId: 'proj1',
   jobUid: 'job1',
   autoAuthorize: false,
-  prefix: '/acme/www',
+  prefix: '/acme/www/sub-1',
   targets: ['de-DE'],
   files: { p1: '/page.html' },
 };
@@ -51,11 +51,11 @@ const item = {
   id: 'p1', kind: 'html', html: '<p>Hi</p>', path: '/page', sourceLang: 'en-US',
 };
 
-const statusUrl = (path) => `${API}/files-api/v2/projects/proj1/file/status?fileUri=${encodeURIComponent(`/acme/www${path}`)}`;
+const statusUrl = (path) => `${API}/files-api/v2/projects/proj1/file/status?fileUri=${encodeURIComponent(`/acme/www/sub-1${path}`)}`;
 
 describe('smartling connector', () => {
   describe('submit', () => {
-    it('skips the workflow check without auto-authorize and scopes file URIs by site', async () => {
+    it('skips the workflow check without auto-authorize and scopes file URIs by site and submission', async () => {
       const { host, fake } = hostWith([
         project,
         {
@@ -67,7 +67,7 @@ describe('smartling connector', () => {
             method: 'POST',
             url: `${API}/job-batches-api/v2/projects/proj1/batches`,
             body: {
-              authorize: false, translationJobUid: 'job1', fileUris: ['/acme/www/page.html', '/acme/www/data/list.json'],
+              authorize: false, translationJobUid: 'job1', fileUris: ['/acme/www/sub-1/page.html', '/acme/www/sub-1/data/list.json'],
             },
           },
           response: ok({ batchUid: 'b1' }),
@@ -94,7 +94,7 @@ describe('smartling connector', () => {
       assert.match(upload.headers['content-type'], /^multipart\/form-data; boundary=/);
       assert.strictEqual(upload.bodyEncoding, 'base64');
       const form = Buffer.from(upload.body, 'base64').toString('utf-8');
-      assert.match(form, /name="fileUri"\r\n\r\n\/acme\/www\/page\.html/);
+      assert.match(form, /name="fileUri"\r\n\r\n\/acme\/www\/sub-1\/page\.html/);
       assert.match(form, /name="localeIdsToAuthorize\[\]"\r\n\r\nde-DE/);
     });
 
@@ -106,7 +106,7 @@ describe('smartling connector', () => {
           request: {
             method: 'POST',
             url: `${API}/job-batches-api/v2/projects/proj2/batches`,
-            body: { authorize: true, translationJobUid: 'job2', fileUris: ['/acme/www/page.html'] },
+            body: { authorize: true, translationJobUid: 'job2', fileUris: ['/acme/www/sub-2/page.html'] },
           },
           response: ok({ batchUid: 'b2' }),
         },
@@ -132,6 +132,17 @@ describe('smartling connector', () => {
         site, options: { accountUid: 'acct1' }, title: 't', items: [item], targets: ['de-DE'], submissionKey: 'sub-1',
       }, host);
       assert.strictEqual(result.error.code, 'invalid-content');
+      assert.deepStrictEqual(fake.calls, []);
+    });
+
+    it('rejects two pages that map to the same file', async () => {
+      const { host, fake } = hostWith([]);
+      const items = [{ ...item, id: 'a', path: '/page' }, { ...item, id: 'b', path: '/page.html' }];
+      const result = await connector.submit({
+        site, options, title: 't', items, targets: ['de-DE'], submissionKey: 'sub-1',
+      }, host);
+      assert.strictEqual(result.error.code, 'invalid-content');
+      assert.match(result.error.message, /\/page and \/page\.html/);
       assert.deepStrictEqual(fake.calls, []);
     });
 
@@ -200,12 +211,72 @@ describe('smartling connector', () => {
       assert.strictEqual(result.progress, 5 / 6 / 10);
     });
 
+    it('waits for authorization when memory matches completed some strings', async () => {
+      const state = { ...baseState, targets: ['de-DE', 'es-ES'] };
+      const { host } = hostWith([{
+        request: { url: statusUrl('/page.html') },
+        response: ok({
+          totalStringCount: 10,
+          items: [
+            {
+              localeId: 'de-DE', authorizedStringCount: 0, completedStringCount: 4, excludedStringCount: 1,
+            },
+            {
+              localeId: 'es-ES', authorizedStringCount: 0, completedStringCount: 9, excludedStringCount: 1,
+            },
+          ],
+        }),
+      }]);
+      const result = await connector.status({ site, options, state }, host);
+      assert.deepStrictEqual(result.items, [
+        { id: 'p1', lang: 'de-DE', status: 'awaiting-authorization' },
+        { id: 'p1', lang: 'es-ES', status: 'ready' },
+      ]);
+    });
+
+    it('marks files the batch rejected as failed', async () => {
+      const state = { ...baseState, batchUid: 'b1', files: { p1: '/page.html', p2: '/new.html' } };
+      const { host, fake } = hostWith([
+        { request: { url: statusUrl('/page.html') }, response: fail(404, 'File not found') },
+        { request: { url: statusUrl('/new.html') }, response: fail(404, 'File not found') },
+        {
+          request: { url: `${API}/job-batches-api/v2/projects/proj1/batches/b1` },
+          response: ok({
+            batchUid: 'b1',
+            status: 'EXECUTING',
+            files: [
+              { fileUri: '/acme/www/sub-1/page.html', status: 'ATTACH_FAILED' },
+              { fileUri: '/acme/www/sub-1/new.html', status: 'UPLOADED' },
+            ],
+          }),
+        },
+      ]);
+      const result = await connector.status({ site, options, state }, host);
+      assert.deepStrictEqual(result.items, [
+        { id: 'p1', lang: 'de-DE', status: 'failed' },
+        { id: 'p2', lang: 'de-DE', status: 'queued' },
+      ]);
+      assert.deepStrictEqual(fake.pending(), []);
+    });
+
+    it('skips the batch check once every file has a status', async () => {
+      const state = { ...baseState, batchUid: 'b1' };
+      const { host, fake } = hostWith([{
+        request: { url: statusUrl('/page.html') },
+        response: ok({ totalStringCount: 2, items: [{ localeId: 'de-DE', authorizedStringCount: 2, completedStringCount: 1 }] }),
+      }]);
+      const result = await connector.status({ site, options, state }, host);
+      assert.deepStrictEqual(result.items, [{ id: 'p1', lang: 'de-DE', status: 'in-progress' }]);
+      assert.strictEqual(fake.calls.length, 1);
+    });
+
     const cancelCases = [
       ['COMPLETED', ok({ processState: 'COMPLETED' }), [], 'cancelled', undefined],
       ['IN_PROGRESS', ok({ processState: 'IN_PROGRESS' }), [], 'in-progress', { 'de-DE': 'proc1' }],
       ['FAILED', ok({ processState: 'FAILED' }), [], 'in-progress', undefined],
       ['gone, locale removed', fail(404, 'Not found'), [{ request: { url: JOB }, response: ok({ targetLocaleIds: [] }) }], 'cancelled', undefined],
       ['gone, locale kept', fail(404, 'Not found'), [{ request: { url: JOB }, response: ok({ targetLocaleIds: ['de-DE'] }) }], 'in-progress', undefined],
+      ['gone, job cancelled', fail(404, 'Not found'), [{ request: { url: JOB }, response: ok({ jobStatus: 'CANCELLED', targetLocaleIds: ['de-DE'] }) }], 'cancelled', undefined],
     ];
     cancelCases.forEach(([name, processResponse, extra, expected, cancels]) => {
       it(`settles a pending locale cancel: ${name}`, async () => {
@@ -235,6 +306,48 @@ describe('smartling connector', () => {
       assert.deepStrictEqual(result.state.cancelled, ['de-DE', 'es-ES']);
     });
 
+    it('tracks a background job cancel for each open locale', async () => {
+      const { host } = hostWith([
+        { request: { method: 'POST', url: `${JOB}/cancel` }, response: ok({ processUid: 'proc1' }, 202) },
+      ]);
+      const state = { ...baseState, targets: ['de-DE', 'es-ES', 'fr-FR'], cancelled: ['fr-FR'] };
+      const result = await connector.cancel({ site, options, state }, host);
+      assert.deepStrictEqual(result.state.cancels, { 'de-DE': 'proc1', 'es-ES': 'proc1' });
+      assert.deepStrictEqual(result.state.cancelled, ['fr-FR']);
+    });
+
+    it('checks a shared cancel process once', async () => {
+      const state = { ...baseState, targets: ['de-DE', 'es-ES'], cancels: { 'de-DE': 'proc1', 'es-ES': 'proc1' } };
+      const { host, fake } = hostWith([
+        { request: { url: `${JOB}/processes/proc1` }, response: ok({ processState: 'COMPLETED' }) },
+        { request: { url: statusUrl('/page.html') }, response: ok({ totalStringCount: 2, items: [] }) },
+      ]);
+      const result = await connector.status({ site, options, state }, host);
+      assert.deepStrictEqual(result.state.cancelled, ['de-DE', 'es-ES']);
+      assert.strictEqual(result.state.cancels, undefined);
+      assert.deepStrictEqual(fake.pending(), []);
+    });
+
+    it('tracks a background locale cancel', async () => {
+      const { host } = hostWith([
+        { request: { method: 'DELETE', url: `${JOB}/locales/de-DE` }, response: ok({ processUid: 'proc1' }, 202) },
+      ]);
+      const result = await connector.cancel({
+        site, options, state: baseState, lang: 'de-DE',
+      }, host);
+      assert.deepStrictEqual(result.state.cancels, { 'de-DE': 'proc1' });
+    });
+
+    it('fails when a background cancel has no process id', async () => {
+      const { host } = hostWith([
+        { request: { method: 'DELETE', url: `${JOB}/locales/de-DE` }, response: ok({}, 202) },
+      ]);
+      const result = await connector.cancel({
+        site, options, state: baseState, lang: 'de-DE',
+      }, host);
+      assert.strictEqual(result.error.code, 'vendor-error');
+    });
+
     it('marks a locale cancelled when Smartling removes it at once', async () => {
       const { host } = hostWith([{ request: { method: 'DELETE', url: `${JOB}/locales/de-DE` }, response: ok({}) }]);
       const result = await connector.cancel({
@@ -256,20 +369,20 @@ describe('smartling connector', () => {
   });
 
   describe('reconcile', () => {
-    const jobs = (items) => ({
-      request: { url: `${API}/jobs-api/v3/projects/proj1/jobs?jobName=sub-1` },
-      response: ok({ items }),
+    const statuses = ['DRAFT', 'AWAITING_AUTHORIZATION', 'IN_PROGRESS', 'COMPLETED']
+      .map((s) => `&translationJobStatus=${s}`).join('');
+    const jobsUrl = (offset = 0) => `${API}/jobs-api/v3/projects/proj1/jobs?jobName=sub-1${statuses}&offset=${offset}&limit=100`;
+    const batchesUrl = (offset = 0) => `${API}/job-batches-api/v2/projects/proj1/batches?translationJobUid=job1&offset=${offset}&limit=100`;
+    const jobs = (items) => ({ request: { url: jobsUrl() }, response: ok({ items }) });
+    const batchDetail = (batchUid, files) => ({
+      request: { url: `${API}/job-batches-api/v2/projects/proj1/batches/${batchUid}` },
+      response: ok({ batchUid, files }),
     });
     const batches = (files) => [
-      {
-        request: { url: `${API}/job-batches-api/v2/projects/proj1/batches?translationJobUid=job1` },
-        response: ok({ items: [{ batchUid: 'b1' }] }),
-      },
-      {
-        request: { url: `${API}/job-batches-api/v2/projects/proj1/batches/b1` },
-        response: ok({ batchUid: 'b1', files }),
-      },
+      { request: { url: batchesUrl() }, response: ok({ items: [{ batchUid: 'b1' }] }) },
+      batchDetail('b1', files),
     ];
+    const filler = (n, make) => Array.from({ length: n }, (_, i) => make(i));
     const input = {
       site, options, submissionKey: 'sub-1', items: [{ id: 'p1', path: '/page' }], targets: ['de-DE'],
     };
@@ -286,17 +399,56 @@ describe('smartling connector', () => {
     it('returns the full state when every file was uploaded', async () => {
       const { host, fake } = hostWith([
         jobs([{ translationJobUid: 'job1', referenceNumber: 'sub-1', jobStatus: 'AWAITING_AUTHORIZATION' }]),
-        ...batches([{ fileUri: '/acme/www/page.html', status: 'COMPLETED' }]),
+        ...batches([{ fileUri: '/acme/www/sub-1/page.html', status: 'COMPLETED' }]),
       ]);
       const result = await connector.reconcile(input, host);
-      assert.deepStrictEqual(result.state, baseState);
+      assert.deepStrictEqual(result.state, { ...baseState, batchUid: 'b1' });
       assert.deepStrictEqual(fake.pending(), []);
+    });
+
+    it('pages through the job list to find the job', async () => {
+      const others = filler(100, (i) => ({ translationJobUid: `j${i}`, referenceNumber: `sub-1${i}` }));
+      const { host, fake } = hostWith([
+        { request: { url: jobsUrl() }, response: ok({ totalCount: 101, items: others }) },
+        {
+          request: { url: jobsUrl(100) },
+          response: ok({ totalCount: 101, items: [{ translationJobUid: 'job1', referenceNumber: 'sub-1', jobStatus: 'IN_PROGRESS' }] }),
+        },
+        ...batches([{ fileUri: '/acme/www/sub-1/page.html', status: 'COMPLETED' }]),
+      ]);
+      const result = await connector.reconcile(input, host);
+      assert.strictEqual(result.state.jobUid, 'job1');
+      assert.deepStrictEqual(fake.pending(), []);
+    });
+
+    it('pages through the batch list to find the uploaded batch', async () => {
+      const firstPage = filler(100, (i) => ({ batchUid: `x${i}` }));
+      const { host, fake } = hostWith([
+        jobs([{ translationJobUid: 'job1', referenceNumber: 'sub-1', jobStatus: 'IN_PROGRESS' }]),
+        { request: { url: batchesUrl() }, response: ok({ totalCount: 101, items: firstPage }) },
+        { request: { url: batchesUrl(100) }, response: ok({ totalCount: 101, items: [{ batchUid: 'b1' }] }) },
+        ...firstPage.map(({ batchUid }) => batchDetail(batchUid, [])),
+        batchDetail('b1', [{ fileUri: '/acme/www/sub-1/page.html', status: 'COMPLETED' }]),
+      ]);
+      const result = await connector.reconcile(input, host);
+      assert.strictEqual(result.state.batchUid, 'b1');
+      assert.deepStrictEqual(fake.pending(), []);
+    });
+
+    it('returns an error instead of notFound when the job list is too long to read', async () => {
+      const page = filler(100, (i) => ({ translationJobUid: `j${i}`, referenceNumber: `sub-1${i}` }));
+      const { host } = hostWith(filler(10, (i) => ({
+        request: { url: jobsUrl(i * 100) },
+        response: ok({ totalCount: 5000, items: page }),
+      })));
+      const result = await connector.reconcile(input, host);
+      assert.strictEqual(result.error.code, 'vendor-error');
     });
 
     it('cancels a job with a missing or failed upload', async () => {
       const { host, fake } = hostWith([
         jobs([{ translationJobUid: 'job1', referenceNumber: 'sub-1', jobStatus: 'DRAFT' }]),
-        ...batches([{ fileUri: '/acme/www/page.html', status: 'UPLOAD_FAILED' }]),
+        ...batches([{ fileUri: '/acme/www/sub-1/page.html', status: 'UPLOAD_FAILED' }]),
         {
           request: { method: 'POST', url: `${JOB}/cancel`, body: { reason: 'Incomplete upload, resubmitting' } },
           response: ok({}),
@@ -369,6 +521,16 @@ describe('smartling connector', () => {
       const { host } = hostWith([{ ...project, response: { status: 429, headers: { 'Retry-After': '30' } } }]);
       const result = await connector.languages({ site, options }, host);
       assert.strictEqual(result.error.retryAfter, 30);
+    });
+
+    it('reads an HTTP-date Retry-After and falls back to 60 seconds', async () => {
+      const when = new Date(Date.now() + 90_000).toUTCString();
+      const dated = hostWith([{ ...project, response: { status: 429, headers: { 'Retry-After': when } } }]);
+      const fromDate = await connector.languages({ site, options }, dated.host);
+      assert.ok(fromDate.error.retryAfter > 80 && fromDate.error.retryAfter <= 90);
+      const bad = hostWith([{ ...project, response: { status: 429, headers: { 'Retry-After': 'soon' } } }]);
+      const fallback = await connector.languages({ site, options }, bad.host);
+      assert.strictEqual(fallback.error.retryAfter, 60);
     });
 
     it('falls back to the status code when the error body is not JSON', async () => {

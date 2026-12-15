@@ -3,7 +3,7 @@
     {
       "request": {
         "method": "GET",
-        "url": "https://api.smartling.com/files-api/v2/projects/proj1/file/status?fileUri=%2Fexample-org%2Fexample-site%2Fdocs%2Fpage.html"
+        "url": "https://api.smartling.com/files-api/v2/projects/proj1/file/status?fileUri=%2Fexample-org%2Fexample-site%2Fsub-123%2Fdocs%2Fpage.html"
       },
       "response": {
         "status": 429,
@@ -16,7 +16,7 @@
     {
       "request": {
         "method": "GET",
-        "url": "https://api.smartling.com/files-api/v2/projects/proj1/file/status?fileUri=%2Fexample-org%2Fexample-site%2Ffragments%2Fnav.html"
+        "url": "https://api.smartling.com/files-api/v2/projects/proj1/file/status?fileUri=%2Fexample-org%2Fexample-site%2Fsub-123%2Ffragments%2Fnav.html"
       },
       "response": {
         "status": 200,

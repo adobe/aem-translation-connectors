@@ -3,7 +3,7 @@
     {
       "request": {
         "method": "GET",
-        "url": "https://api.smartling.com/jobs-api/v3/projects/proj1/jobs?jobName=sub-123"
+        "url": "https://api.smartling.com/jobs-api/v3/projects/proj1/jobs?jobName=sub-123&translationJobStatus=DRAFT&translationJobStatus=AWAITING_AUTHORIZATION&translationJobStatus=IN_PROGRESS&translationJobStatus=COMPLETED&offset=0&limit=100"
       },
       "response": {
         "status": 200,
@@ -16,7 +16,7 @@
     {
       "request": {
         "method": "GET",
-        "url": "https://api.smartling.com/job-batches-api/v2/projects/proj1/batches?translationJobUid=job-uid-1"
+        "url": "https://api.smartling.com/job-batches-api/v2/projects/proj1/batches?translationJobUid=job-uid-1&offset=0&limit=100"
       },
       "response": {
         "status": 200,
@@ -36,7 +36,7 @@
         "headers": {
           "content-type": "application/json"
         },
-        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"batchUid\": \"b1\", \"status\": \"COMPLETED\", \"files\": [{\"fileUri\": \"/example-org/example-site/docs/page.html\", \"status\": \"COMPLETED\", \"errors\": []}, {\"fileUri\": \"/example-org/example-site/fragments/nav.html\", \"status\": \"COMPLETED\", \"errors\": []}]}}}"
+        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"batchUid\": \"b1\", \"status\": \"COMPLETED\", \"files\": [{\"fileUri\": \"/example-org/example-site/sub-123/docs/page.html\", \"status\": \"COMPLETED\", \"errors\": []}, {\"fileUri\": \"/example-org/example-site/sub-123/fragments/nav.html\", \"status\": \"COMPLETED\", \"errors\": []}]}}}"
       }
     }
   ]
