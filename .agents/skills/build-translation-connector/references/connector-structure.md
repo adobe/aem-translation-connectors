@@ -16,6 +16,7 @@ connectors/<id>/
   test/conformance.test.js  the SDK conformance suite
   test/connector.test.js    unit tests for vendor-specific behavior
   test/fixtures/            recorded vendor interactions, one file per scenario
+  .mocha-multi.json         mocha reporters, copied from connectors/smartling
   README.md                 sections listed below
   LICENSE.txt               copied from connectors/sample
 ```
@@ -26,7 +27,7 @@ Copy `package.json` scripts and mocha settings from `connectors/smartling/packag
 
 - `egressHosts` lists only the vendor's API hosts. Never list a CDN, a shared host or a host the connector doesn't call. A per-tenant or regional host comes from a site option, and the manifest allows it with a `*.` wildcard.
 - `auth.profile` describes how the gateway adds credentials. The connector never reads, stores or sends a credential.
-- `capabilities.maxBatchItems`: pick a number one `submit` call can upload within the 15 s limit, measured live. Set `maxBatchBytes` to the vendor's real limit if it's below the SDK maximum.
+- `capabilities.maxBatchItems`: pick a number that one `submit` call can upload, and one `status` call can check, within the 15 s limit. Measure it live. If you have no vendor sandbox account yet, you may estimate it from the vendor's documented limits. Say in the README that it's an estimate and why. Measure it live once you have an account, and check it again through the gateway once that exists. Set `maxBatchBytes` to the vendor's real limit if it's below the SDK maximum.
 - `capabilities.cancel` is `true` only if the module exports `cancel`, and the vendor's guidelines allow it.
 
 ## Order of sections in `src/connector.js`
@@ -34,10 +35,10 @@ Copy `package.json` scripts and mocha settings from `connectors/smartling/packag
 1. License header, then imports from `@adobe/aem-translation-connector-sdk` only.
 2. Constants: `API`, vendor limits (name lengths, page sizes, page caps), `STATUS_CONCURRENCY = 5`, and sets of vendor states.
 3. Transport helpers: `vendorMessage`, `retryAfterSeconds`, `call`, `mapLimit`, `listPages`.
-4. Naming and option helpers: `resolveOptions`, `filePrefix`, `toFilePath`, `duplicatePaths`, `jobName`.
+4. Naming and option helpers: `resolveOptions`, `filePrefix`, `toFilePath`, `duplicatePaths`, `jobName`, plus vendor naming helpers (for example `fileUri`, `jobPath`).
 5. Vendor lookups used by more than one method (for example `getProject`).
 6. Methods, in this order: `languages`, `submit`, `reconcile`, `choices`, `status`, `fetch`, `cancel`. Put each method's private helpers right above it.
-7. `export default { languages, submit, status, fetch, cancel, reconcile, choices };` listing only the methods the connector has.
+7. `export default { languages, submit, reconcile, choices, status, fetch, cancel };`, in the same order as the methods and listing only the methods the connector has.
 
 Keep functions small and named for what they do. Add a comment only where the vendor's behavior isn't obvious from the code, such as why a file needs an extension.
 
@@ -61,7 +62,8 @@ The only place that calls `host.message` with `type: 'egress'`.
   | 400, 422 | `invalid-content` |
   | any other 4xx or 5xx | `vendor-error` |
 
-  If the vendor uses other codes for these cases (for example 409 for a duplicate), add a row and note it in the README's Errors row.
+  If the vendor uses other codes for these cases (for example 409 for a duplicate), add a row and note it in the README's Errors row. Confirm the real status and error key live. Smartling, for example, returns a missing file as 400 with the key `file.not.found`, and a file it is still processing as 423 `resource.locked`. Match these by the vendor's error key, not by status alone.
+- A "not ready yet" response, such as Smartling's 423, isn't a failure. Let the caller opt in to it (Smartling's `call` has an `allowLocked` option), and have `status` report the item as `queued`.
 - On success returns `{ status, data }` for JSON, or `{ status, text }` when `raw` is set (downloads).
 
 `vendorMessage(body, fallback)` pulls the vendor's error text out of its error shape, and falls back to a message naming the status, method and path (without the query string). `retryAfterSeconds` takes whole seconds or an HTTP date, and defaults to 60.
@@ -77,9 +79,13 @@ Reads a paged list with the vendor's real paging parameters, confirmed live. It 
 - `choices`: return what you have with `incomplete: true`.
 - `reconcile`: if no match turned up in a partial list, return `vendor-error`, not `notFound`. Otherwise the host submits twice.
 
+If the vendor's list has no paging at all, make one call at the vendor's largest allowed limit. If the result fills that limit, or the vendor reports more items than it returned, treat the list as cut short and set `incomplete`. Note this in the README's Choices row.
+
 ## Naming
 
 - **Options:** `resolveOptions(options, submitOptions)` merges them, with submit options taking precedence. A missing required value is `invalid-content` with a message telling the author what to set.
+- **Deprecated options:** when a migrated connector replaces an option, keep the old one so existing sites still work. Mark it `deprecated: true` in the schema and require "the new option or the old one" with `anyOf`. Resolve the old value in one helper (Smartling's `resolveAccount` looks up `accountUid` from the deprecated `projectId`). Document both in the README Options table.
+- **Dependent options:** when one option's choices depend on another, list the other option in `x-depends-on` on the dependent field (Smartling's `workflowUid` has `'x-depends-on': ['projectId']`). `choices` gets the other option's current value and returns only the items that fit it.
 - **Files:** every vendor file name starts with `filePrefix(site, submissionKey)`, which is `/${org}/${site}/${submissionKey}`. Two sites, or two submissions of the same page, never share a file, and retries of one submission reuse their files.
 - **Paths:** `toFilePath(path)` turns a page path into the vendor's file name (for example adding `.html` when the vendor needs an extension). If the vendor flattens paths, encode them or hash them so different pages never collide.
 - **Collisions:** `duplicatePaths(items)` rejects a submission in which two pages map to the same vendor file, with `invalid-content`, before any vendor write.
@@ -98,7 +104,7 @@ Reads a paged list with the vendor's real paging parameters, confirmed live. It 
 - **`submit`**: validate everything first (options, targets, duplicate paths), then create the job, upload, and start. Stop at the first failed upload and name the item in the error. Wait for a vendor "ready" state only if the vendor requires it and it fits in 15 s. Otherwise record what's pending in `state` and let `status` finish it.
 - **`status`**: one call per file or language at most, through `mapLimit`. Map every vendor state in one function. An unknown vendor state keeps the item `in-progress`; never turn it into `failed`, `ready` or `cancelled`. A slow job stays `in-progress`. Compute `progress` from per-file counts, where a missing language counts as 0. Report each item once per target. The status is `cancelled`, with two Ls.
 - **`fetch`**: download only the requested `lang` and `ids`. Return HTML unchanged. If the vendor needs a "delivered" or "approved" call after download, make it only after a confirmed download, and check its result.
-- **`reconcile`**: find the job by exact `submissionKey`, never by substring or title. Return `{ state }` only when every item reached the vendor. If the vendor holds part of the submission, cancel or delete that partial job and return `{ notFound: true }`. A retry on top of it would duplicate billable work.
+- **`reconcile`**: find the job by exact `submissionKey`, never by substring or title. Return `{ state }` only when every item reached the vendor. If the vendor holds part of the submission, cancel or delete that partial job and return `{ notFound: true }`. A retry on top of it would duplicate billable work. Check what "reached the vendor" means live. A vendor may list a file it never received: Smartling lists a failed batch upload with the status `DRAFT`.
 - **`cancel`**: cancel the narrowest scope the vendor allows: one language when `lang` is set, else the job. If the vendor cancels in the background, record the pending cancel in `state` and settle it in `status`. Never poll inside a call.
 - **`choices`**: page through the vendor list with `listPages`. Return `not-found` for a field the connector doesn't serve.
 
@@ -107,7 +113,7 @@ Reads a paged list with the vendor's real paging parameters, confirmed live. It 
 Check these before asking for review:
 
 - Polling or waiting inside a call. Timers aren't allowed. Let the host call `status` again.
-- Guessing paging parameters, or reading only the first page.
+- Guessing paging parameters, or reading only the first page of a paged list.
 - Matching a job or file by substring.
 - File names that aren't scoped by org, site and `submissionKey`.
 - Two pages flattening to the same vendor file.
@@ -124,7 +130,7 @@ Check these before asking for review:
 
 - `egressHosts` lists vendor API hosts only.
 - The connector never handles credentials.
-- `state` holds ids and cursors only, and the new release reads the previous release's `state`.
+- `state` holds ids and cursors only. Once the connector has a released version, a new release reads the previous release's `state`.
 - Fixtures hold no credentials or customer content.
 
 Keep major releases rare. A change needs a major release only if it:
@@ -142,8 +148,8 @@ Add new fields as optional first. A regional host goes through a site option che
 
 1. **Title and one-line summary.**
 2. **Auth**: the `auth.profile`, the credentials the admin enters, and where they get them.
-3. **Options**: a table of site options and a table of submit options, with type, required, default and where `choices` come from.
-4. **How it works**: one bullet per method, naming the vendor calls it makes.
+3. **Options**: a table of site options and a table of submit options. The columns are Option, Type and Notes. Notes say whether it's required, its default, and where `choices` come from.
+4. **How it works**: a table (or bullets), one row per method, naming the vendor calls it makes.
 5. **Mapping**: a table with rows for Auth, Job, Batches, File URI, Authorize, Status, Cancel, Reconcile, Choices and Errors. Every vendor-specific decision goes here. Follow it with Notes for limits, timing and anything the vendor does that surprised you.
 6. **State**: an example `state` object.
 7. **Files** and **Commands**: what's in the folder, and how to build and test.

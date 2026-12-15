@@ -8,7 +8,7 @@ How the fake host and the conformance suite work is in the [SDK README](../../..
 
 - Start from real responses captured in the live probe, trimmed to the fields the connector reads.
 - Remove credentials, tokens, account names, user names and customer content. Use `example-org`, `example-site`, `sub-123` and short made-up page text.
-- One file per scenario in `test/fixtures/`: `languages.json`, `submit.json`, `status.json`, `fetch.json`, `cancel.json`, `reconcile.json`, `choices-<field>.json`, and `error-<case>.json`.
+- One file per scenario in `test/fixtures/`: `languages.json`, `submit.json`, `status.json`, `fetch.json`, `cancel.json`, `reconcile.json`, `choices-<name>.json`, and `error-<case>.json`.
 - The suite fails on unused interactions, and the fake host doesn't match headers. When a method calls in parallel, every call needs an interaction, even in error fixtures.
 - Fixtures written from the vendor's spec are allowed only until a sandbox capture replaces them. Say which fixtures are spec-based in the PR.
 
@@ -36,7 +36,7 @@ Required cases:
 - **Cancel** (if supported): whole job, one language, and a background cancel settled by a later `status`.
 - **Reconcile** (if supported): found with every item, not found, partial upload cleaned up, and a list too long to read returning an error instead of `notFound`.
 - **Choices** (if supported): every field, a partial list marked `incomplete`, and an unknown field returning `not-found`.
-- **State**: a round trip through `JSON.stringify` and `JSON.parse` between calls, and `state` written by the previous release still read correctly.
+- **State**: a round trip through `JSON.stringify` and `JSON.parse` between calls, and, once the connector has a released version, `state` written by the previous release still read correctly.
 
 Tests must not depend on run order. Build fresh interactions and inputs in each test, and never share a mutable object between tests.
 

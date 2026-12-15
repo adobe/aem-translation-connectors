@@ -26,18 +26,19 @@ Note every place where the live API differs from the docs. Those notes go in the
 
 ## After coding: run each method live
 
-Write a throwaway harness outside the repo. It imports the built `dist/connector.js` and passes a minimal host whose `message` does the real HTTP call and adds the sandbox credentials. Don't commit the harness.
+Write a throwaway harness outside the repo. It imports the built `dist/connector.js` and passes a minimal host whose `message` does the real HTTP call and adds the sandbox credentials. Have the host log the body of every error response, so you see the vendor's real status and error key. Don't commit the harness.
 
 Run:
 
 1. `languages`
 2. `submit` with two small pages and two targets
-3. `status` until each item is `ready`, then reload `state` from JSON and call `status` again
+3. `status` right after `submit`, while the vendor is still processing the files, then until each item is `ready`. Reload `state` from JSON and call `status` again
 4. `fetch` for each language, and check the HTML round-trips outside the translated text
 5. `cancel`, for one language and for a whole job (if supported)
-6. `reconcile` for the submitted job, for an unknown `submissionKey`, and for a partial submission (if supported)
+6. `reconcile` for the submitted job, for an unknown `submissionKey`, and for a partial submission (if supported). Check that every id the connector stores comes back from the vendor. A detail response may leave out ids that its list response has
 7. `choices` for each field (if supported)
-8. Failure paths: a bad credential, an unsupported target, and a rate limit if the sandbox lets you reach one
+8. `submit` and then `status` at `maxBatchItems`, timing each. Both must finish well within the 15 s limit
+9. Failure paths: a bad credential, an unsupported target, and a rate limit if the sandbox lets you reach one. If you can't reach one, mark it "unit tests only" in the coverage table
 
 When a live result contradicts the code, fix the code, add a unit test that captures the real behavior, and replace any spec-based fixture with the captured response.
 
