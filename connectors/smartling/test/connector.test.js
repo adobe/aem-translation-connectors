@@ -35,7 +35,9 @@ function hostWith(interactions) {
 
 const project = {
   request: { url: `${API}/projects-api/v2/projects/proj1` },
-  response: ok({ accountUid: 'acct1', sourceLocaleId: 'en-US', targetLocales: [] }),
+  response: ok({
+    accountUid: 'acct1', projectName: 'Website', sourceLocaleId: 'en-US', targetLocales: [{ localeId: 'de-DE' }, { localeId: 'es-ES' }],
+  }),
 };
 
 const baseState = {
@@ -159,6 +161,17 @@ describe('smartling connector', () => {
       assert.deepStrictEqual(result.error, { code: 'invalid-content', message: 'upload of p1 failed: Bad file' });
     });
 
+    it('refuses a target the project does not have before creating the job', async () => {
+      const { host, fake } = hostWith([project]);
+      const result = await connector.submit({
+        site, options, title: 't', items: [item], targets: ['de-DE', 'ja-JP'], submissionKey: 'sub-1',
+      }, host);
+      assert.deepStrictEqual(result.error, {
+        code: 'unsupported-language', message: 'Smartling project "Website" doesn\'t support: ja-JP.',
+      });
+      assert.deepStrictEqual(fake.calls.map(({ method }) => method ?? 'GET'), ['GET']);
+    });
+
     const workflowCases = [
       [{ items: [{ workflowUid: 'wf1', workflowName: 'Flow', localePairs: [] }] }, 'invalid-content', 'Smartling workflow "Flow" has no locale pairs and can\'t authorize jobs.'],
       [{ items: [{ workflowUid: 'wf1', workflowName: 'Flow', localePairs: [{ sourceLocaleId: 'en-US', targetLocaleIds: ['de-DE'] }, { sourceLocaleId: 'fr-FR', targetLocaleIds: ['es-ES'] }] }] }, 'unsupported-language', 'Smartling workflow "Flow" doesn\'t cover: es-ES.'],
@@ -270,6 +283,58 @@ describe('smartling connector', () => {
       assert.strictEqual(fake.calls.length, 1);
     });
 
+    const mappingCases = [
+      ['no file status yet', fail(404, 'File not found'), false, 'queued'],
+      ['no strings', ok({ totalStringCount: 0, items: [] }), false, 'ready'],
+      ['missing locale, manual authorize', ok({ totalStringCount: 2, items: [] }), false, 'awaiting-authorization'],
+      ['missing locale, auto-authorize', ok({ totalStringCount: 2, items: [] }), true, 'queued'],
+      ['nothing authorized', ok({ totalStringCount: 2, items: [{ localeId: 'de-DE', authorizedStringCount: 0, completedStringCount: 0 }] }), false, 'awaiting-authorization'],
+      ['authorized', ok({ totalStringCount: 2, items: [{ localeId: 'de-DE', authorizedStringCount: 2, completedStringCount: 0 }] }), false, 'in-progress'],
+      ['all completed', ok({ totalStringCount: 2, items: [{ localeId: 'de-DE', authorizedStringCount: 0, completedStringCount: 2 }] }), false, 'ready'],
+    ];
+    mappingCases.forEach(([name, response, autoAuthorize, expected]) => {
+      it(`maps file status: ${name}`, async () => {
+        const state = { ...baseState, autoAuthorize };
+        const { host } = hostWith([{ request: { url: statusUrl('/page.html') }, response }]);
+        const result = await connector.status({ site, options, state }, host);
+        assert.deepStrictEqual(result.items, [{ id: 'p1', lang: 'de-DE', status: expected }]);
+      });
+    });
+
+    it('keeps a file queued when the batch reports an unknown file status', async () => {
+      const state = { ...baseState, batchUid: 'b1' };
+      const { host, fake } = hostWith([
+        { request: { url: statusUrl('/page.html') }, response: fail(404, 'File not found') },
+        {
+          request: { url: `${API}/job-batches-api/v2/projects/proj1/batches/b1` },
+          response: ok({ files: [{ fileUri: '/acme/www/sub-1/page.html', status: 'SOMETHING_NEW' }] }),
+        },
+      ]);
+      const result = await connector.status({ site, options, state }, host);
+      assert.deepStrictEqual(result.items, [{ id: 'p1', lang: 'de-DE', status: 'queued' }]);
+      assert.deepStrictEqual(fake.pending(), []);
+    });
+
+    it('reads state that went through JSON between calls', async () => {
+      const { host: submitHost } = hostWith([
+        project,
+        { request: { method: 'POST', url: `${API}/jobs-api/v3/projects/proj1/jobs` }, response: ok({ translationJobUid: 'job1' }) },
+        { request: { method: 'POST', url: `${API}/job-batches-api/v2/projects/proj1/batches` }, response: ok({ batchUid: 'b1' }) },
+        { request: { method: 'POST', url: `${API}/job-batches-api/v2/projects/proj1/batches/b1/file` }, response: ok({}, 202) },
+      ]);
+      const submitted = await connector.submit({
+        site, options, title: 't', items: [item], targets: ['de-DE'], submissionKey: 'sub-1',
+      }, submitHost);
+      const state = JSON.parse(JSON.stringify(submitted.state));
+      assert.deepStrictEqual(state, submitted.state);
+      const { host } = hostWith([{
+        request: { url: statusUrl('/page.html') },
+        response: ok({ totalStringCount: 2, items: [{ localeId: 'de-DE', authorizedStringCount: 0, completedStringCount: 2 }] }),
+      }]);
+      const result = await connector.status({ site, options, state }, host);
+      assert.deepStrictEqual(result.items, [{ id: 'p1', lang: 'de-DE', status: 'ready' }]);
+    });
+
     const cancelCases = [
       ['COMPLETED', ok({ processState: 'COMPLETED' }), [], 'cancelled', undefined],
       ['IN_PROGRESS', ok({ processState: 'IN_PROGRESS' }), [], 'in-progress', { 'de-DE': 'proc1' }],
@@ -359,6 +424,19 @@ describe('smartling connector', () => {
   });
 
   describe('fetch', () => {
+    it('downloads only the requested ids for one locale', async () => {
+      const state = { ...baseState, files: { p1: '/page.html', p2: '/other.html' } };
+      const { host, fake } = hostWith([{
+        request: { url: `${API}/files-api/v2/projects/proj1/locales/es-ES/file?fileUri=${encodeURIComponent('/acme/www/sub-1/other.html')}` },
+        response: { status: 200, headers: { 'content-type': 'text/html' }, body: '<p>Hola</p>' },
+      }]);
+      const result = await connector.fetch({
+        site, options, state, lang: 'es-ES', ids: ['p2'],
+      }, host);
+      assert.deepStrictEqual(result.items, [{ id: 'p2', lang: 'es-ES', html: '<p>Hola</p>' }]);
+      assert.strictEqual(fake.calls.length, 1);
+    });
+
     it('rejects ids that are not in the job', async () => {
       const { host } = hostWith([]);
       const result = await connector.fetch({

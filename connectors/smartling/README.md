@@ -30,7 +30,7 @@ Submit options are in `src/submit-options.js`. The author picks them for each jo
 | Method | Smartling calls |
 |---|---|
 | `languages` | With the deprecated site `projectId`, reads that project. Otherwise lists the account's active projects and merges their enabled target locales by source locale. |
-| `submit` | Creates one job, adds one batch to it, and uploads each item to the batch. Each submit call is its own job. |
+| `submit` | Reads the project and checks that every target locale is enabled. Then creates one job, adds one batch to it, and uploads each item to the batch. Each submit call is its own job. |
 | `status` | Reads each file's status. Also checks any pending cancel once. |
 | `fetch` | Downloads each file for one locale. |
 | `cancel` | Cancels the whole job, or removes one locale from the job. |
@@ -52,8 +52,9 @@ Submit options are in `src/submit-options.js`. The author picks them for each jo
 | Choices | Projects come from the account, page by page. Archived projects are left out. Workflows are the project's own workflows plus the account's `CUSTOM` and `LOCKED` workflows that start from the project's source locale. The first item is "Project default". A cut-short list sets `incomplete`. |
 | Errors | 401 and 403 are `auth-failed`. 429 is `rate-limited`, with `Retry-After`. 404 is `not-found`. 400 and 422 are `invalid-content`. Other errors are `vendor-error`. The message comes from Smartling's `errors[].message`. |
 
-Workflow errors:
+Submit errors:
 
+- A target locale that isn't enabled in the project is `unsupported-language`. Nothing is created in Smartling.
 - A workflow that isn't found or has no locale pairs is `invalid-content`.
 - A workflow that doesn't cover a target is `unsupported-language`.
 

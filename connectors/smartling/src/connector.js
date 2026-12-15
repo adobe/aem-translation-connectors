@@ -15,6 +15,16 @@ import { connectorError, multipart } from '@adobe/aem-translation-connector-sdk'
 const API = 'https://api.smartling.com';
 const MAX_JOB_NAME = 170;
 const STATUS_CONCURRENCY = 5;
+const PROJECTS_PAGE_SIZE = 500;
+const PROJECTS_MAX_PAGES = 20;
+const WORKFLOWS_LIMIT = 500;
+const INACTIVE_JOB_STATUSES = new Set(['CANCELLED', 'CLOSED', 'DELETED']);
+const ACTIVE_JOB_STATUSES = ['DRAFT', 'AWAITING_AUTHORIZATION', 'IN_PROGRESS', 'COMPLETED'];
+const LIST_PAGE_SIZE = 100;
+const LIST_MAX_PAGES = 10;
+const FAILED_FILE_STATUSES = new Set(['UPLOAD_FAILED', 'ATTACH_FAILED', 'CANCELED']);
+
+const q = encodeURIComponent;
 
 function vendorMessage(body, fallback) {
   try {
@@ -100,16 +110,28 @@ async function mapLimit(list, limit, fn) {
   return results;
 }
 
-const q = encodeURIComponent;
-
-const PROJECTS_PAGE_SIZE = 500;
-const PROJECTS_MAX_PAGES = 20;
-const WORKFLOWS_LIMIT = 500;
-const INACTIVE_JOB_STATUSES = new Set(['CANCELLED', 'CLOSED', 'DELETED']);
-const ACTIVE_JOB_STATUSES = ['DRAFT', 'AWAITING_AUTHORIZATION', 'IN_PROGRESS', 'COMPLETED'];
-const LIST_PAGE_SIZE = 100;
-const LIST_MAX_PAGES = 10;
-const FAILED_FILE_STATUSES = new Set(['UPLOAD_FAILED', 'ATTACH_FAILED', 'CANCELED']);
+// Follows offset and limit until totalCount is reached. On a failed page it returns the error
+// with the items read so far. Hitting the page cap marks the list incomplete.
+async function listPages(host, path, pageSize, maxPages) {
+  const items = [];
+  const sep = path.includes('?') ? '&' : '?';
+  for (let page = 0; page < maxPages; page += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const res = await call(host, 'GET', `${path}${sep}offset=${items.length}&limit=${pageSize}`);
+    if (res.error) {
+      return { error: res.error, items };
+    }
+    const pageItems = res.data.items ?? [];
+    items.push(...pageItems);
+    const done = !pageItems.length || (Number.isFinite(res.data.totalCount)
+      ? items.length >= res.data.totalCount
+      : pageItems.length < pageSize);
+    if (done) {
+      return { items, incomplete: false };
+    }
+  }
+  return { items, incomplete: true };
+}
 
 function resolveOptions(options = {}, submitOptions = {}) {
   const projectId = submitOptions.projectId ?? options.projectId;
@@ -182,29 +204,6 @@ async function resolveAccount(host, options = {}) {
     return project;
   }
   return { accountUid: project.data.accountUid, project: project.data };
-}
-
-// Follows offset and limit until totalCount is reached. On a failed page it returns the error
-// with the items read so far. Hitting the page cap marks the list incomplete.
-async function listPages(host, path, pageSize, maxPages) {
-  const items = [];
-  const sep = path.includes('?') ? '&' : '?';
-  for (let page = 0; page < maxPages; page += 1) {
-    // eslint-disable-next-line no-await-in-loop
-    const res = await call(host, 'GET', `${path}${sep}offset=${items.length}&limit=${pageSize}`);
-    if (res.error) {
-      return { error: res.error, items };
-    }
-    const pageItems = res.data.items ?? [];
-    items.push(...pageItems);
-    const done = !pageItems.length || (Number.isFinite(res.data.totalCount)
-      ? items.length >= res.data.totalCount
-      : pageItems.length < pageSize);
-    if (done) {
-      return { items, incomplete: false };
-    }
-  }
-  return { items, incomplete: true };
 }
 
 // Lists the account's non-archived projects. A failed later page or the page cap marks the
@@ -298,6 +297,12 @@ async function startJob(host, {
   const project = await getProject(host, resolved.projectId);
   if (project.error) {
     return project;
+  }
+  const enabled = new Set(enabledTargets(project.data));
+  const unsupported = targets.filter((lang) => !enabled.has(lang));
+  if (unsupported.length) {
+    const name = project.data.projectName || resolved.projectId;
+    return connectorError('unsupported-language', `Smartling project "${name}" doesn't support: ${unsupported.join(', ')}.`);
   }
   if (resolved.autoAuthorize && resolved.workflowUid) {
     const check = await checkWorkflow(host, project.data, resolved.workflowUid, targets);
