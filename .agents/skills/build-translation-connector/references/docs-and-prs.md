@@ -26,5 +26,5 @@ The site is authored in Experience Workspace at org and site `adobe/aem-website`
   - any hand-written fixtures, and the sandbox limit that kept each from being captured
   - known limits and open questions
   - the aem.live doc drafts, or a note that the user has them
-- Commits follow Conventional Commits. Releases come from semantic-release, so never edit a `CHANGELOG.md` by hand.
+- Commits follow Conventional Commits. semantic-release picks the version from them, so never change `version` in `package.json` by hand.
 - Confirm with the user before pushing or opening the PR.

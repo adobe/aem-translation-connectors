@@ -9,7 +9,8 @@ The contract itself (manifest fields, method inputs and results, statuses, error
 ```text
 connectors/<id>/
   connector.json            manifest
-  package.json              @adobe/aem-translation-connector-<id>; depends only on the SDK
+  package.json              @adobe/aem-translation-connector-<id>; SDK as its only dev dependency
+  .releaserc.cjs            release config, copied from connectors/smartling
   src/connector.js          the connector module
   src/options.js            site options schema
   src/submit-options.js     submit options schema (only if there are submit options)
@@ -21,7 +22,7 @@ connectors/<id>/
   LICENSE.txt               copied from connectors/sample
 ```
 
-Copy `package.json` scripts and mocha settings from `connectors/smartling/package.json`. Don't add dependencies. The build bundles the connector into one module and fails on banned globals.
+Copy `package.json` fields, scripts and mocha settings from `connectors/smartling/package.json`. Don't add dependencies. The build bundles the connector and the SDK code it uses into one module, and fails on banned globals. The package ships only `dist/`.
 
 ## Manifest
 
