@@ -102,6 +102,7 @@ export function multipart(parts, { boundary: requested } = {}) {
   return {
     body: toBase64(`${body}\r\n--${boundary}--\r\n`),
     bodyEncoding: 'base64',
-    contentType: `multipart/form-data; boundary=${boundary}`,
+    // RFC 2045: a parameter value with tspecials must be quoted.
+    contentType: `multipart/form-data; boundary=${/[(),/:=?]/.test(boundary) ? `"${boundary}"` : boundary}`,
   };
 }

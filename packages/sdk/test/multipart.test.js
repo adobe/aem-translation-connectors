@@ -90,6 +90,15 @@ describe('multipart', () => {
     assert.throws(() => multipart([{ name: 'a', value: 'xb1' }], { boundary: 'b1' }), /appears in a part value/);
   });
 
+  it('quotes a requested boundary that has tspecials', async () => {
+    const boundary = "b'(x),y/z:1=2?";
+    const { body, contentType } = multipart([{ name: 'uri', value: '/a' }], { boundary });
+    assert.strictEqual(contentType, `multipart/form-data; boundary="${boundary}"`);
+    assert.ok(decode(body).startsWith(`--${boundary}\r\n`));
+    const form = await new Response(Buffer.from(body, 'base64'), { headers: { 'content-type': contentType } }).formData();
+    assert.strictEqual(form.get('uri'), '/a');
+  });
+
   it('rejects bad parts', () => {
     assert.throws(() => multipart([]), /at least one part/);
     assert.throws(() => multipart([{ value: 'x' }]), /needs a name/);
