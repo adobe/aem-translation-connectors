@@ -240,7 +240,7 @@ async function listProjects(host, accountUid) {
     return { error: res.error };
   }
   const items = res.items.filter((p) => !p.archived);
-  return { items, incomplete: Boolean(res.error || res.incomplete) };
+  return { items, incomplete: Boolean(res.error || res.incomplete), pageError: res.error };
 }
 
 function enabledTargets(project) {
@@ -293,6 +293,13 @@ async function languages({ options }, host) {
     if (list.error) {
       return list;
     }
+    // A partial list would hide languages, so it's an error here.
+    if (list.incomplete) {
+      return list.pageError
+        ? { error: list.pageError }
+        : connectorError('vendor-error', 'The Smartling account has too many projects to list.');
+    }
+    // The project list has no target locales, so each project is read on its own.
     projects = await mapLimit(list.items, STATUS_CONCURRENCY, (p) => getProject(host, p.projectId));
     const failed = projects.find((res) => res.error);
     if (failed) {
@@ -505,6 +512,16 @@ async function reconcile({
   });
   if (cancelled.error) {
     return cancelled;
+  }
+  if (cancelled.status === 202) {
+    // The cancel runs in the background. Until it ends, a resubmit could clash with this job.
+    const check = await call(host, 'GET', jobPath(state));
+    if (check.error) {
+      return check;
+    }
+    if (!INACTIVE_JOB_STATUSES.has(check.data.jobStatus)) {
+      return connectorError('vendor-error', `Smartling is still cancelling job ${state.jobUid}. Try again shortly.`);
+    }
   }
   return { notFound: true };
 }

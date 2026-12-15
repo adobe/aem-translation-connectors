@@ -29,7 +29,7 @@ Submit options are in `src/submit-options.js`. The author picks them for each jo
 
 | Method | Smartling calls |
 |---|---|
-| `languages` | With the deprecated site `projectId`, reads that project. Otherwise lists the account's active projects and merges their enabled target locales by source locale. |
+| `languages` | With the deprecated site `projectId`, reads that project. Otherwise lists the account's active projects and merges their enabled target locales by source locale. The project list has no target locales, so each project is read, 5 at a time. A project list that is cut short is an error. |
 | `submit` | Reads the project and checks that every target locale is enabled. Then creates one job, adds one batch to it, and uploads each item to the batch. Each submit call is its own job. |
 | `status` | Reads each file's status. Also checks any pending cancel once. |
 | `fetch` | Downloads each file for one locale. |
@@ -61,7 +61,7 @@ Submit errors:
 Notes:
 
 - A batch starts only after every file in it is uploaded. `submit` stops at the first failed upload and names the item in the error.
-- When `reconcile` finds a job with every file uploaded, it returns the job's `state`. When files are missing or failed, it cancels the job with the reason "Incomplete upload, resubmitting" and returns `notFound`, so the host submits again.
+- When `reconcile` finds a job with every file uploaded, it returns the job's `state`. When files are missing or failed, it cancels the job with the reason "Incomplete upload, resubmitting" and returns `notFound`, so the host submits again. If Smartling runs that cancel in the background (`202`), `reconcile` reads the job. It returns `notFound` only once the job is cancelled. Until then it returns `vendor-error`, so a resubmit can't clash with the old job. Smartling adds "(Cancelled <date>)" to a cancelled job's name, so the resubmit can reuse the name (checked live).
 - Timers aren't allowed, so the connector can't wait for a locale cancel to finish. The legacy code polled every 2 seconds. Now the host's next `status` call settles it.
 - Smartling may forget a finished process. If the process returns 404, the connector reads the job. If the job is cancelled or the locale is gone, the locale is cancelled.
 - Measured live: 40 sequential uploads take about 3.5 s in one `submit` call (about 75 ms each). Status for 40 files takes about 1 s, with up to 4.5 s on a cold start. Both fit the 15 s limit. Lower `maxBatchItems` if submits time out.

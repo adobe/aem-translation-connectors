@@ -548,9 +548,52 @@ describe('smartling connector', () => {
       assert.deepStrictEqual(result, { notFound: true });
       assert.deepStrictEqual(fake.pending(), []);
     }));
+
+    const partialUpload = (jobStatus) => [
+      jobs([{ translationJobUid: 'job1', referenceNumber: 'sub-1', jobStatus: 'DRAFT' }]),
+      ...batches([{ fileUri: '/acme/www/sub-1/page.html', status: 'UPLOAD_FAILED' }]),
+      { request: { method: 'POST', url: `${JOB}/cancel` }, response: ok({ processUid: 'proc1' }, 202) },
+      { request: { url: JOB }, response: ok({ translationJobUid: 'job1', jobStatus }) },
+    ];
+
+    it('returns notFound once a background cancel has finished', async () => {
+      const { host, fake } = hostWith(partialUpload('CANCELLED'));
+      const result = await connector.reconcile(input, host);
+      assert.deepStrictEqual(result, { notFound: true });
+      assert.deepStrictEqual(fake.pending(), []);
+    });
+
+    it('returns an error while a background cancel is still running', async () => {
+      const { host, fake } = hostWith(partialUpload('DRAFT'));
+      const result = await connector.reconcile(input, host);
+      assert.strictEqual(result.error.code, 'vendor-error');
+      assert.deepStrictEqual(fake.pending(), []);
+    });
   });
 
   describe('languages', () => {
+    const projectsPage = (offset) => `${API}/accounts-api/v2/accounts/acct1/projects?offset=${offset}&limit=500`;
+    const first = Array.from({ length: 500 }, (_, i) => ({ projectId: `p${i}` }));
+
+    it('fails when a later page of projects fails', async () => {
+      const { host } = hostWith([
+        { request: { url: projectsPage(0) }, response: ok({ totalCount: 600, items: first }) },
+        { request: { url: projectsPage(500) }, response: { status: 502, body: '' } },
+      ]);
+      const result = await connector.languages({ site, options: { accountUid: 'acct1' } }, host);
+      assert.strictEqual(result.error.code, 'vendor-error');
+      assert.strictEqual(result.pairs, undefined);
+    });
+
+    it('fails when the account has too many projects to list', async () => {
+      const { host } = hostWith(Array.from({ length: 20 }, (_, i) => ({
+        request: { url: projectsPage(i * 500) },
+        response: ok({ totalCount: 20000, items: first }),
+      })));
+      const result = await connector.languages({ site, options: { accountUid: 'acct1' } }, host);
+      assert.strictEqual(result.error.code, 'vendor-error');
+    });
+
     it('returns no pairs when the project has no enabled targets', async () => {
       const { host } = hostWith([{
         ...project,
