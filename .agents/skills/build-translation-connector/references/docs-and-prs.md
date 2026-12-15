@@ -23,7 +23,7 @@ The site is authored in Experience Workspace at org and site `adobe/aem-website`
 - In the description, include:
   - the feasibility verdict and a link to, or summary of, the intake report
   - the live coverage table from [live-verification.md](live-verification.md)
-  - which fixtures are spec-based rather than captured
+  - any hand-written fixtures, and the sandbox limit that kept each from being captured
   - known limits and open questions
   - the aem.live doc drafts, or a note that the user has them
 - Commits follow Conventional Commits. Releases come from semantic-release, so never edit a `CHANGELOG.md` by hand.

@@ -1,7 +1,7 @@
 ---
 name: build-translation-connector
 description: Builds a translation vendor connector in adobe/aem-translation-connectors, end to end. Covers the feasibility check against the aem.live connector requirements, live probing of the vendor API, the connector in one fixed structure, tests, live checks, docs and the PR. Use whenever someone wants to add, port, review or estimate a translation vendor, TMS or machine-translation connector (Smartling, Trados, GlobalLink, Lionbridge, DeepL, Lilt, Phrase, memoQ and others), receives a "connector request", or asks whether a vendor's API can be supported, even if they never say "connector".
-compatibility: Needs git, gh, Node 22+, network access to the vendor's API docs, and sandbox credentials the user provides.
+compatibility: Needs git, gh, Node 22+, network access to the vendor's API docs and API, and a vendor sandbox account the user provides.
 metadata:
   author: adobe/aem-translation-connectors
   version: "2.0"
@@ -23,8 +23,9 @@ Moving a connector from da-nx? Also read [docs/migrating-connectors.md](../../..
 
 ## Working rules
 
-- **Make no assumptions.** Every vendor-dependent decision needs evidence, from the first source that answers it: a live sandbox call, the vendor's API schema or developer docs, or the user. If none does, ask. Log each decision and its evidence in the intake report.
+- **Make no assumptions.** Every vendor-dependent decision needs evidence. API behavior needs a live sandbox call. The schema and docs guide what to call, but they don't confirm behavior. Use the docs or the user only for what a live call can't show, such as vendor policy. If nothing answers it, ask. Log each decision and its evidence in the intake report.
 - **Read the vendor's API schema first** (OpenAPI, Swagger or Postman, not marketing pages). Confirm endpoints, request and response shapes, and enum values from it. If there's no schema, ask the user for one.
+- **A vendor sandbox account is required.** Live API calls are part of every build. Don't start a connector without one, and never design, code or set limits from docs alone.
 - **Prove it live.** Probe each endpoint before writing code. Run each connector method against the sandbox before opening the PR. Passing mocks are not evidence. See [references/live-verification.md](references/live-verification.md).
 - **Confirm before any write outside the working tree**: pushing, opening PRs, posting comments, or creating anything in a vendor account.
 - **Keep credentials out of chat, the repo and fixtures.** The user sets them in their own shell. Redact tokens, keys and customer content in anything you record.
@@ -51,7 +52,7 @@ Copy this checklist and tick it as you go:
 
 Follow [references/intake.md](references/intake.md). Fill in [assets/intake-report.md](assets/intake-report.md). Ask the user, one question at a time:
 
-- Vendor name, API docs link, and a sandbox account.
+- Vendor name, API docs link, and a vendor sandbox account. If the user has no account yet, stop here and tell them to get one from the vendor. Don't run the feasibility check from docs alone.
 - Whether human review sits between "translated" and "done".
 - Whether vendor guidelines restrict anything, such as connector-initiated cancel.
 
@@ -63,7 +64,7 @@ Fill in the intake report's operation map: for `languages`, `submit`, `status`, 
 
 ### 3. Probe the vendor API live
 
-Make a real call to every endpoint in the operation map. Record real responses, including deliberate failures, status values, pagination and limits. Note every place the live behavior differs from the docs. If you have no sandbox credentials, ask. Don't continue on docs alone.
+Make a real call to every endpoint in the operation map. Record real responses, including deliberate failures, status values, pagination and limits. Note every place the live behavior differs from the docs. If the sandbox credentials don't work, stop and ask the user. Don't continue on docs alone.
 
 ### 4. Present the plan
 
@@ -103,7 +104,7 @@ npm run lint
 npm test
 ```
 
-Then run every method against the sandbox, as described in [references/live-verification.md](references/live-verification.md), and fill in its coverage table. A method with no live evidence isn't done: run it, or tell the user which one you couldn't run and why. When a live result contradicts the code, fix the code and add a test that captures the real behavior.
+Then run every method against the sandbox, as described in [references/live-verification.md](references/live-verification.md), and fill in its coverage table. Every method must run live. A method with no live evidence blocks the PR. Only failure paths the sandbox can't trigger, such as a rate limit, may be "unit tests only". When a live result contradicts the code, fix the code and add a test that captures the real behavior.
 
 ### 9. Connector README
 

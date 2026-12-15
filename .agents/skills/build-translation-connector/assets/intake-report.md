@@ -4,7 +4,7 @@
 - Requested by: <name>
 - API docs: <url>
 - Schema (OpenAPI, Swagger or Postman): <url, or "none found">
-- Sandbox account: <yes or no, and how the user sets credentials>
+- Sandbox account: <account or project used, and how the user sets credentials. Required: don't start intake without one>
 
 ## 1. aem.live requirements
 
@@ -41,7 +41,7 @@ Item statuses come from the [SDK README](../../../../packages/sdk/README.md#modu
 
 ## 4. Decision log and live probe results
 
-Every vendor-dependent decision needs evidence: a live call, the schema or developer docs, or the user's answer. No row may rest on an assumption.
+Every vendor-dependent decision needs evidence. API behavior needs a live call. Use the docs or the user's answer only for what a live call can't show, such as vendor policy. No row may rest on an assumption.
 
 | Decision | Choice | Evidence (call and response, doc link, or user answer) | Differs from docs? |
 |---|---|---|---|

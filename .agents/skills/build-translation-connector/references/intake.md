@@ -39,7 +39,7 @@ Without `reconcile`, a retried `submit` can start a duplicate, billable job. If 
 
 ## Questions the API docs usually don't answer
 
-Ask the user, or test in the sandbox:
+Test these in the sandbox. Ask the user only what a live call can't show, such as vendor guidelines:
 
 - What does the vendor call "translated", "reviewed", "approved" and "delivered"? Which one means the download is final?
 - Is status per language, per file or per job? Are finished items reported forever?

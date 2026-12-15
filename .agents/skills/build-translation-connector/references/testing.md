@@ -6,11 +6,11 @@ How the fake host and the conformance suite work is in the [SDK README](../../..
 
 ## Fixtures
 
-- Start from real responses captured in the live probe, trimmed to the fields the connector reads.
+- Capture every fixture from the vendor sandbox, then trim it to the fields the connector reads. Don't write fixtures from the vendor's spec.
 - Remove credentials, tokens, account names, user names and customer content. Use `example-org`, `example-site`, `sub-123` and short made-up page text.
 - One file per scenario in `test/fixtures/`: `languages.json`, `submit.json`, `status.json`, `fetch.json`, `cancel.json`, `reconcile.json`, `choices-<name>.json`, and `error-<case>.json`.
 - The suite fails on unused interactions, and the fake host doesn't match headers. When a method calls in parallel, every call needs an interaction, even in error fixtures.
-- Fixtures written from the vendor's spec are allowed only until a sandbox capture replaces them. Say which fixtures are spec-based in the PR.
+- Hand-write a fixture only for a response the sandbox can't produce, such as a rate limit. Base it on the vendor's documented error shape, and list it in the PR.
 
 ## `test/conformance.test.js`
 

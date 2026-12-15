@@ -38,9 +38,9 @@ Run:
 6. `reconcile` for the submitted job, for an unknown `submissionKey`, and for a partial submission (if supported). Check that every id the connector stores comes back from the vendor. A detail response may leave out ids that its list response has
 7. `choices` for each field (if supported)
 8. `submit` and then `status` at `maxBatchItems`, timing each. Both must finish well within the 15 s limit
-9. Failure paths: a bad credential, an unsupported target, and a rate limit if the sandbox lets you reach one. If you can't reach one, mark it "unit tests only" in the coverage table
+9. Failure paths: a bad credential, an unsupported target, and a rate limit if the sandbox lets you reach one. Only failure paths the sandbox can't trigger may be marked "unit tests only" in the coverage table. Every method must run live
 
-When a live result contradicts the code, fix the code, add a unit test that captures the real behavior, and replace any spec-based fixture with the captured response.
+When a live result contradicts the code, fix the code, add a unit test that captures the real behavior, and update the fixture with the captured response.
 
 Clean up every job you created.
 
