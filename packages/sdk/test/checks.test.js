@@ -12,8 +12,8 @@
 
 import assert from 'node:assert';
 import {
-  checkCancel, checkErrorResult, checkFetch, checkLanguages, checkModule, checkReconcile,
-  checkState, checkStatus, checkSubmit,
+  checkCancel, checkChoices, checkErrorResult, checkFetch, checkLanguages, checkModule,
+  checkReconcile, checkState, checkStatus, checkSubmit,
 } from '../src/testing/checks.js';
 
 const fn = async () => ({});
@@ -49,6 +49,24 @@ describe('checkModule', () => {
     delete connector.cancel;
     assert.deepStrictEqual(checkModule(connector, { capabilities: { ...caps, cancel: true } }), [
       'capabilities.cancel is true but cancel is not defined',
+    ]);
+  });
+
+  it('requires choices only when an option uses x-choices', () => {
+    const connector = {
+      languages: fn, submit: fn, status: fn, fetch: fn,
+    };
+    const withChoices = {
+      capabilities: caps,
+      options: { type: 'object', properties: { a: { type: 'string' } } },
+      submitOptions: { type: 'object', properties: { p: { type: 'string', 'x-choices': true } } },
+    };
+    assert.deepStrictEqual(checkModule(connector, withChoices), [
+      'choices must be a function because p use x-choices',
+    ]);
+    assert.deepStrictEqual(checkModule({ ...connector, choices: fn }, withChoices), []);
+    assert.deepStrictEqual(checkModule({ ...connector, choices: fn }, { capabilities: caps }), [
+      'choices is defined but no option uses x-choices',
     ]);
   });
 
@@ -224,6 +242,33 @@ describe('checkReconcile and checkCancel', () => {
     ]);
     assert.deepStrictEqual(checkCancel(null), ['result must be an object']);
     assert.deepStrictEqual(checkCancel({ error: { code: 'auth-failed', message: 'x' } }), [
+      'unexpected error: auth-failed: x',
+    ]);
+  });
+});
+
+describe('checkChoices', () => {
+  it('accepts items with string values and labels', () => {
+    assert.deepStrictEqual(checkChoices({
+      items: [{ value: '', label: 'Project default' }, { value: 'w1', label: 'Workflow' }],
+      incomplete: true,
+    }), []);
+  });
+
+  it('rejects bad items, duplicates, and a bad incomplete flag', () => {
+    assert.deepStrictEqual(checkChoices({ items: {} }), ['items must be an array']);
+    assert.deepStrictEqual(checkChoices({
+      items: [{ value: 'a', label: 'A' }, { value: 'a', label: 'B' }, { value: 1 }],
+      incomplete: 'yes',
+    }), [
+      'items[2] must have a string value and a label',
+      'item values must be unique',
+      'incomplete must be a boolean',
+    ]);
+  });
+
+  it('reports an error result', () => {
+    assert.deepStrictEqual(checkChoices({ error: { code: 'auth-failed', message: 'x' } }), [
       'unexpected error: auth-failed: x',
     ]);
   });

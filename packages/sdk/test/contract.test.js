@@ -28,7 +28,7 @@ describe('contract', () => {
 
   it('splits required and optional methods', () => {
     assert.deepStrictEqual(REQUIRED_METHODS, ['languages', 'submit', 'status', 'fetch']);
-    assert.deepStrictEqual(OPTIONAL_METHODS, ['reconcile', 'cancel']);
+    assert.deepStrictEqual(OPTIONAL_METHODS, ['reconcile', 'cancel', 'choices']);
   });
 
   it('keeps the batch cap under the encoded body cap', () => {

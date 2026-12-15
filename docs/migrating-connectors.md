@@ -1,6 +1,6 @@
 # Migrate a connector from da-nx
 
-How to move a vendor connector from da-nx (`nx/blocks/loc/connectors/<id>`) to this repo. Smartling was moved first. Use `connectors/smartling` as the worked example, and read the [decision records](decisions/README.md) before you start.
+How to move a vendor connector from da-nx (`nx/blocks/loc/connectors/<id>`) to this repo. Smartling was moved first. Use `connectors/smartling` as the worked example. The [SDK README](../packages/sdk/README.md) lists where the SDK differs from issue #1.
 
 ## Steps
 
@@ -12,23 +12,23 @@ How to move a vendor connector from da-nx (`nx/blocks/loc/connectors/<id>`) to t
 2. Find the vendor's API spec. Confirm each endpoint, field, and enum value from the spec, not from the legacy code.
 3. Follow [Add a connector](connector-guide.md#add-a-connector) to create `connectors/<id>`.
 4. Map the legacy code to the contract with the table below.
-5. Write fixtures by hand from the spec ([0007](decisions/0007-hand-written-fixtures.md)). Add unit tests for logic the fixtures don't reach, such as batching, cancel, and error paths.
+5. Write fixtures by hand from the spec, or capture them from the vendor sandbox. Add unit tests for logic the fixtures don't reach, such as batching, cancel, and error paths.
 6. Write `connectors/<id>/README.md`: auth, options, how each method works, and a `state` example.
-7. Add a decision record for each vendor-specific choice, like [0008](decisions/0008-smartling-mapping.md). Add new host or gateway questions to [open questions](decisions/open-questions.md).
+7. Record each vendor-specific choice in the connector README, like the Smartling mapping in [connectors/smartling](../connectors/smartling/README.md). Open an issue for each new host or gateway question.
 8. Run `npm run lint` and `npm test` from the repo root.
 
 ## Map legacy patterns to the contract
 
 | Legacy pattern | In this repo |
 |---|---|
-| `fetch` to the vendor, or to a proxy | `host.message({ type: 'egress' })` to the vendor host. List it in `egressHosts` ([0003](decisions/0003-direct-vendor-egress.md)). |
-| `auth.js`, IMS headers, the da-translate proxy adding a key | Pick an `auth.profile` and declare the credentials. The gateway adds them. For a custom sign-in call, use the token-exchange mapping ([0001](decisions/0001-token-exchange-mapping.md)). |
-| `FormData` and `Blob` uploads | `multipart()` from the SDK ([0002](decisions/0002-multipart-helper.md)). |
+| `fetch` to the vendor, or to a proxy | `host.message({ type: 'egress' })` to the vendor host. List the vendor's own API host in `egressHosts`, not a proxy, shared hosting, or a CDN. |
+| `auth.js`, IMS headers, the da-translate proxy adding a key | Pick an `auth.profile` and declare the credentials. The gateway adds them. For a custom sign-in call, use the token-exchange mapping (`tokenRequest` and `tokenResponse`). |
+| `FormData` and `Blob` uploads | `multipart()` from the SDK. Part values are text only. |
 | Polling with `setTimeout` | Not allowed. Check once per `status` call and keep what's pending in `state`. Smartling's locale cancel is an example. |
 | Saved state in the project JSON or `localStorage` | Return `state` from each method. Keep it under 64 KB, with ids only. |
-| Org and site from the page URL | `input.site` ([0004](decisions/0004-site-input.md)). |
-| Project or workflow pickers | Site options, overridden by submit options ([0005](decisions/0005-option-overrides.md)). No live drop-downs yet. |
-| One upload loop for every page | The host batches by `maxBatchItems` and `maxBatchBytes`. Each `submit` call adds one batch ([0006](decisions/0006-submit-across-calls.md)). |
+| Org and site from the page URL | `input.site`. |
+| Project or workflow pickers | Submit options marked `x-choices`, filled by the `choices` method. Use `x-depends-on` when one list depends on another field. |
+| One upload loop for every page | The host batches by `maxBatchItems` and `maxBatchBytes`. Each `submit` call is one batch and starts its own vendor job. |
 | Thrown errors and alerts | Return `connectorError(code, message)`. Pass host errors, such as `timeout`, through unchanged. |
 | `DOMParser` and `document` | Not allowed. Use string or pure-JS parsing. The SDK has no HTML parser. |
 | `Buffer`, `atob`, `btoa` | Not available. The SDK has no base64 helper. |
@@ -50,9 +50,8 @@ These notes come from a quick scan of the da-nx code. Confirm each one when you 
 
 ## Known gaps
 
-These gaps affect more than one connector. Add a decision record when one is closed.
+These gaps affect more than one connector. Update this list when one is closed.
 
-- No live lookups for option choices, such as vendor projects or workflows.
 - No support for dependent languages, which the translation-connector-kit tests.
 - No error detail for a single item or language. Errors apply to the whole call.
 - No user OAuth (authorization code) profile.

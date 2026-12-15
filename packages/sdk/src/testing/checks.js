@@ -15,6 +15,7 @@ import {
   ITEM_STATUSES, LIMITS, OPTIONAL_METHODS, REQUIRED_METHODS,
 } from '../contract.js';
 import { ERROR_CODES, isErrorResult } from '../errors.js';
+import { choiceFields } from '../manifest.js';
 
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isString = (v) => typeof v === 'string' && v.length > 0;
@@ -39,6 +40,13 @@ export function checkModule(connector, manifest) {
   const hasCancel = typeof connector.cancel === 'function';
   if (manifest.capabilities?.cancel !== hasCancel) {
     errors.push(`capabilities.cancel is ${manifest.capabilities?.cancel} but cancel is ${hasCancel ? '' : 'not '}defined`);
+  }
+  const hasChoices = typeof connector.choices === 'function';
+  const fields = choiceFields(manifest);
+  if (fields.length && !hasChoices) {
+    errors.push(`choices must be a function because ${fields.map(({ field }) => field).join(', ')} use x-choices`);
+  } else if (!fields.length && hasChoices) {
+    errors.push('choices is defined but no option uses x-choices');
   }
   return errors;
 }
@@ -233,4 +241,28 @@ export function checkCancel(result) {
     return failed;
   }
   return isObject(result) ? checkState(result.state) : ['result must be an object'];
+}
+
+export function checkChoices(result) {
+  const failed = unexpectedError(result);
+  if (failed.length) {
+    return failed;
+  }
+  if (!isObject(result) || !Array.isArray(result.items)) {
+    return ['items must be an array'];
+  }
+  const errors = [];
+  result.items.forEach((item, i) => {
+    if (!isObject(item) || typeof item.value !== 'string' || !isString(item.label)) {
+      errors.push(`items[${i}] must have a string value and a label`);
+    }
+  });
+  const values = result.items.map((item) => item?.value);
+  if (new Set(values).size !== values.length) {
+    errors.push('item values must be unique');
+  }
+  if ('incomplete' in result && typeof result.incomplete !== 'boolean') {
+    errors.push('incomplete must be a boolean');
+  }
+  return errors;
 }

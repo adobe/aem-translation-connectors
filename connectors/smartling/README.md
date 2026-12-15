@@ -8,33 +8,63 @@ The connector uses the `token-exchange` auth mapping. The gateway posts the site
 
 ## Options
 
-Site options are in `src/options.js`. A submission can override each one through submit options in `src/submit-options.js`. The submit option wins when both are set.
+Site options are in `src/options.js`. They set where jobs go.
 
 | Option | Type | Notes |
 |---|---|---|
-| `projectId` | string | Required as a site option. The Smartling project. |
+| `accountUid` | string | Required. The Smartling account that owns the projects. |
+| `projectId` | string | Deprecated. Kept so existing da-nx sites still work. It sets the default project for jobs. When `accountUid` isn't set, the connector looks up the account from this project. |
+
+A site must set `accountUid` or the deprecated `projectId`.
+
+Submit options are in `src/submit-options.js`. The author picks them for each job.
+
+| Option | Type | Notes |
+|---|---|---|
+| `projectId` | string | The Smartling project for this job. Falls back to the site `projectId`. The list comes from `choices`. |
 | `autoAuthorize` | boolean | Default `false`. When `true`, Smartling authorizes the job's strings at upload, so translation starts right away. |
-| `workflowUid` | string | Used only with `autoAuthorize`. The connector checks that the workflow covers every target locale before it creates the job. |
+| `workflowUid` | string | Used only with `autoAuthorize`. Empty means the project's default workflow. The list comes from `choices` and depends on `projectId`. Before it creates the job, the connector checks that the workflow covers every target locale. |
 
 ## How it works
 
 | Method | Smartling calls |
 |---|---|
-| `languages` | Reads the project. Returns its source locale and its enabled target locales. |
-| `submit` | Creates one job per submission. Each submit call adds one batch to that job and uploads each item to the batch. |
+| `languages` | With the deprecated site `projectId`, reads that project. Otherwise lists the account's active projects and merges their enabled target locales by source locale. |
+| `submit` | Creates one job, adds one batch to it, and uploads each item to the batch. Each submit call is its own job. |
 | `status` | Reads each file's status. Also checks any pending locale cancel once. |
 | `fetch` | Downloads each file for one locale. |
 | `cancel` | Cancels the whole job, or removes one locale from the job. |
-| `reconcile` | Finds the job by its reference number, which is the submission key. |
+| `reconcile` | Finds the job by its reference number and checks that every file was uploaded. |
+| `choices` | Lists the account's projects for `projectId`, and the workflows that fit the chosen project for `workflowUid`. |
+
+## Mapping
+
+| Topic | Choice |
+|---|---|
+| Auth | `token-exchange` with `tokenRequest`, `tokenResponse`, and `refresh`. |
+| Job | One job per submit call. The job name is `{title} ({submissionKey})`, cut to 170 characters. The reference number is the `submissionKey`. |
+| Batches | Each job has one batch. `maxBatchItems` is 15 and `maxBatchBytes` is 5 MB. |
+| File URI | `/{org}/{site}{path}`, with `.html` added when the path has no extension. Two sites in the same Smartling project never share a file. `path` is the source path, the same for every language. |
+| Authorize | `autoAuthorize` authorizes at upload. With a `workflowUid`, the connector first checks the workflow. |
+| Status | Per file and locale, from file status. A file that isn't there yet is `queued`. Strings that nobody has authorized are `awaiting-authorization`. |
+| Cancel | Whole job: cancel the job with the reason "Cancelled in Experience Workspace". One locale: remove it from the job. If Smartling runs that in the background, `state.cancels` holds the process id and `status` checks it once per call. |
+| Reconcile | List jobs by name and match the reference number exactly. Skip jobs that are cancelled, closed, or deleted. |
+| Choices | Projects come from the account, page by page. Archived projects are left out. Workflows are the project's own workflows plus the account's `CUSTOM` and `LOCKED` workflows that start from the project's source locale. The first item is "Project default". A cut-short list sets `incomplete`. |
+| Errors | 401 and 403 are `auth-failed`. 429 is `rate-limited`, with `Retry-After`. 404 is `not-found`. 400 and 422 are `invalid-content`. Other errors are `vendor-error`. The message comes from Smartling's `errors[].message`. |
+
+Workflow errors:
+
+- A workflow that isn't found or has no locale pairs is `invalid-content`.
+- A workflow that doesn't cover a target is `unsupported-language`.
 
 Notes:
 
-- File URIs are `/{org}/{site}{path}`. The connector adds `.html` when the path has no extension. Two sites in the same Smartling project never share a file.
-- The job name is `{title} ({submissionKey})`, cut to 170 characters.
 - A batch starts only after every file in it is uploaded. `submit` stops at the first failed upload and names the item in the error.
-- When `submit` gets a `state` with a `jobUid`, it adds a new batch to that job. The targets must already be on the job.
-- Removing one locale can run in the background. Smartling then returns a process id. `cancel` stores it in `state.cancels`, and the next `status` call checks it.
-- `reconcile` can find the job but not its files. It returns a `state` with an empty `files` map. The host then calls `submit` with that state to upload the files again.
+- When `reconcile` finds a job with every file uploaded, it returns the job's `state`. When files are missing or failed, it cancels the job with the reason "Incomplete upload, resubmitting" and returns `notFound`, so the host submits again.
+- Timers aren't allowed, so the connector can't wait for a locale cancel to finish. The legacy code polled every 2 seconds. Now the host's next `status` call settles it.
+- Smartling may forget a finished process. If the process returns 404, the connector reads the job. If the locale is gone, it's cancelled.
+- 15 sequential uploads in one `submit` call come close to the 15 s limit. Lower `maxBatchItems` if submits time out.
+- In-flight jobs from the da-nx connector aren't moved. Their file URIs and state differ.
 
 ## State
 
@@ -57,11 +87,11 @@ Notes:
 ## Files
 
 - `connector.json`: the manifest.
-- `src/connector.js`: the six contract methods.
+- `src/connector.js`: the seven contract methods.
 - `src/options.js` and `src/submit-options.js`: the option schemas.
 - `test/conformance.test.js`: the conformance suite.
 - `test/connector.test.js`: unit tests for behavior that the suite doesn't cover.
-- `test/fixtures/`: hand-written interactions, based on the Smartling OpenAPI spec. They have not been checked against the live API yet.
+- `test/fixtures/`: hand-written interactions, based on the Smartling OpenAPI spec. They have not been checked against the live API yet. Replace them with responses captured from the Smartling sandbox when you can.
 
 ## Commands
 

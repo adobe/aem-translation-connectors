@@ -10,12 +10,25 @@
  * governing permissions and limitations under the License.
  */
 
-// Per-submission overrides for the site options of the same name.
 export default {
   type: 'object',
   properties: {
-    projectId: { type: 'string', minLength: 1, description: 'Smartling project for this submission.' },
-    autoAuthorize: { type: 'boolean', description: 'Authorize this submission as soon as it is uploaded.' },
-    workflowUid: { type: 'string', description: 'Workflow for this submission when it is auto-authorized.' },
+    projectId: {
+      type: 'string',
+      minLength: 1,
+      'x-choices': true,
+      description: 'Smartling project for this job. Defaults to the site projectId.',
+    },
+    autoAuthorize: {
+      type: 'boolean',
+      default: false,
+      description: 'Authorize the content for translation as soon as it is uploaded.',
+    },
+    workflowUid: {
+      type: 'string',
+      'x-choices': true,
+      'x-depends-on': ['projectId'],
+      description: 'Workflow for auto-authorized content. Leave empty for the project default.',
+    },
   },
 };

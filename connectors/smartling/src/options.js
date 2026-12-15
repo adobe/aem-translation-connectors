@@ -10,19 +10,17 @@
  * governing permissions and limitations under the License.
  */
 
+// Site-level settings. The project, auto-authorize, and workflow are chosen per job.
 export default {
   type: 'object',
   properties: {
-    projectId: { type: 'string', minLength: 1, description: 'Smartling project that receives the jobs.' },
-    autoAuthorize: {
-      type: 'boolean',
-      default: false,
-      description: 'Authorize new content for translation as soon as it is uploaded.',
-    },
-    workflowUid: {
+    accountUid: { type: 'string', minLength: 1, description: 'Smartling account that owns the projects.' },
+    projectId: {
       type: 'string',
-      description: 'Workflow that auto-authorized content goes into. Leave empty for the project default.',
+      minLength: 1,
+      deprecated: true,
+      description: 'Deprecated. Default project for jobs. Also used to look up the account when accountUid is not set.',
     },
   },
-  required: ['projectId'],
+  anyOf: [{ required: ['accountUid'] }, { required: ['projectId'] }],
 };

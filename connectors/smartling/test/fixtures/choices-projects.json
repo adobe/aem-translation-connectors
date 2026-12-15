@@ -1,0 +1,17 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/accounts-api/v2/accounts/acct1/projects?offset=0&limit=500"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"totalCount\": 3, \"items\": [{\"projectId\": \"proj1\", \"projectName\": \"Website\", \"accountUid\": \"acct1\", \"archived\": false}, {\"projectId\": \"proj2\", \"projectName\": \"Docs\", \"accountUid\": \"acct1\", \"archived\": false}, {\"projectId\": \"old\", \"projectName\": \"Old site\", \"accountUid\": \"acct1\", \"archived\": true}]}}}"
+      }
+    }
+  ]
+}

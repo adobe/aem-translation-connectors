@@ -2,7 +2,7 @@
 
 How to add a connector, how review works, and when a connector needs a new major.
 
-Moving a connector from da-nx? Start with [Migrate a connector from da-nx](migrating-connectors.md). Design decisions are in [decisions](decisions/README.md).
+Moving a connector from da-nx? Start with [Migrate a connector from da-nx](migrating-connectors.md). Where the SDK differs from issue #1 is in the [SDK README](../packages/sdk/README.md#changes-to-the-issue-1-contract).
 
 ## Add a connector
 

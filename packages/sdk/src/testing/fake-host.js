@@ -14,23 +14,13 @@ import { readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { HOST_MESSAGE_TYPES, LIMITS } from '../contract.js';
 import { HOST_ERROR_CODES } from '../errors.js';
+import { hostMatches } from '../hosts.js';
+
+export { hostMatches };
 
 const LOG_LEVELS = ['debug', 'info', 'warn', 'error'];
 
 export class HostPolicyError extends Error {}
-
-/**
- * Checks a hostname against manifest host patterns. `*.example.com` matches any subdomain
- * of example.com, but not example.com itself.
- * @param {string} hostname
- * @param {string[]} patterns
- * @returns {boolean}
- */
-export function hostMatches(hostname, patterns = []) {
-  return patterns.some((pattern) => (pattern.startsWith('*.')
-    ? hostname.endsWith(pattern.slice(1))
-    : hostname === pattern));
-}
 
 function parseJson(text) {
   try {

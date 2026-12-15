@@ -145,6 +145,56 @@ describe('conformance', () => {
     });
   });
 
+  it('passes reconcile the submit inputs without content', async () => {
+    let seen;
+    const connector = makeConnector({
+      async reconcile(input, host) {
+        seen = input;
+        const { jobs } = await json(host, 'GET', `/jobs?name=${input.submissionKey}`);
+        return { state: { jobId: jobs[0] } };
+      },
+    });
+    const scenarios = makeScenarios();
+    scenarios.submit.input.submitOptions = { projectId: 'p' };
+    const results = await run({ connector, scenarios });
+    assert.strictEqual(results['methods > reconcile'], 'pass');
+    assert.deepStrictEqual(seen.items, [{ id: 'p1', path: '/index' }]);
+    assert.deepStrictEqual(seen.targets, ['de']);
+    assert.deepStrictEqual(seen.submitOptions, { projectId: 'p' });
+  });
+
+  it('runs a choices scenario for each x-choices field', async () => {
+    const withChoices = {
+      ...manifest,
+      submitOptions: {
+        type: 'object',
+        properties: {
+          projectId: { type: 'string', 'x-choices': true },
+          workflowUid: { type: 'string', 'x-choices': true, 'x-depends-on': ['projectId'] },
+        },
+      },
+    };
+    const connector = makeConnector({
+      async choices({ field, submitOptions }, host) {
+        const res = await json(host, 'GET', `/${field}?project=${submitOptions?.projectId ?? ''}`);
+        return { items: res.items };
+      },
+    });
+    const scenarios = makeScenarios();
+    scenarios.choices = [{
+      scope: 'submit',
+      field: 'projectId',
+      interactions: [ok('/projectId?project=', { items: [{ value: 'p', label: 'P' }] })],
+    }];
+    const results = await run({ connector, manifest: withChoices, scenarios });
+    assert.strictEqual(results['choices > submit projectId'], 'pass');
+    assert.strictEqual(
+      results['choices > has a scenario for each x-choices field'],
+      'scenario "choices" is missing submit field workflowUid',
+    );
+    assert.strictEqual(results['module > exports the contract methods'], 'pass');
+  });
+
   it('skips cancel and reconcile when the connector has neither', async () => {
     const connector = makeConnector();
     delete connector.cancel;

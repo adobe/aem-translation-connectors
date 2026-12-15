@@ -42,7 +42,7 @@ export const HOST_MESSAGE_TYPES = Object.freeze(['egress', 'upload', 'log']);
 
 export const REQUIRED_METHODS = Object.freeze(['languages', 'submit', 'status', 'fetch']);
 
-export const OPTIONAL_METHODS = Object.freeze(['reconcile', 'cancel']);
+export const OPTIONAL_METHODS = Object.freeze(['reconcile', 'cancel', 'choices']);
 
 export const LIMITS = Object.freeze({
   stateBytes: 64 * 1024,
@@ -125,7 +125,41 @@ export const LIMITS = Object.freeze({
  * @property {string[]} targets
  * @property {string} [dueDate] ISO 8601 date.
  * @property {string} submissionKey Passed to the vendor so `reconcile` can find the job.
+ */
+
+/**
+ * @typedef {object} ReconcileInput The host calls `reconcile` when it can't tell whether a
+ *   `submit` reached the vendor, with the inputs of that submit minus the content.
+ * @property {Site} site
+ * @property {Options} options
+ * @property {Record<string, unknown>} [submitOptions]
+ * @property {string} submissionKey
+ * @property {{ id: string, path: string }[]} items
+ * @property {string[]} targets
+ */
+
+/**
+ * @typedef {object} ReconcileResult Return the full `state` only when every item reached the
+ *   vendor. Otherwise clean up the partial job and return `notFound`, so the host submits again.
  * @property {State} [state]
+ * @property {true} [notFound]
+ */
+
+/**
+ * @typedef {object} ChoicesInput
+ * @property {Site} site
+ * @property {Options} options The site options entered so far. They may be incomplete.
+ * @property {Record<string, unknown>} [submitOptions] The submit options entered so far.
+ * @property {'site'|'submit'} scope `site` for an `options` field, `submit` for a
+ *   `submitOptions` field.
+ * @property {string} field A field marked `x-choices: true`.
+ */
+
+/**
+ * @typedef {object} ChoicesResult
+ * @property {{ value: string, label: string }[]} items
+ * @property {boolean} [incomplete] Set when the list was cut short, so the UI still accepts
+ *   a typed value.
  */
 
 /**
@@ -206,8 +240,7 @@ export const LIMITS = Object.freeze({
  * @property {(input: { site: Site, options: Options })
  *   => Promise<LanguagesResult|ErrorResult>} languages
  * @property {(input: SubmitInput) => Promise<SubmitResult|ErrorResult>} submit
- * @property {(input: { site: Site, options: Options, submissionKey: string })
- *   => Promise<{ state: State }|{ notFound: true }|ErrorResult>} [reconcile]
+ * @property {(input: ReconcileInput) => Promise<ReconcileResult|ErrorResult>} [reconcile]
  * @property {(input: { site: Site, options: Options, state: State })
  *   => Promise<StatusResult|ErrorResult>} status
  * @property {(input: { site: Site, options: Options, state: State, lang: string,
@@ -215,4 +248,6 @@ export const LIMITS = Object.freeze({
  *   Must be repeatable until the vendor job closes.
  * @property {(input: { site: Site, options: Options, state: State, lang?: string })
  *   => Promise<{ state: State }|ErrorResult>} [cancel]
+ * @property {(input: ChoicesInput) => Promise<ChoicesResult|ErrorResult>} [choices]
+ *   Required when an option field has `x-choices: true`.
  */

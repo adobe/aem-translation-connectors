@@ -12,6 +12,32 @@
         },
         "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"totalCount\": 2, \"items\": [{\"translationJobUid\": \"other\", \"jobName\": \"Old (sub-1234)\", \"referenceNumber\": \"sub-1234\", \"targetLocaleIds\": [\"de-DE\"], \"jobStatus\": \"COMPLETED\"}, {\"translationJobUid\": \"job-uid-1\", \"jobName\": \"Spring launch (sub-123)\", \"referenceNumber\": \"sub-123\", \"targetLocaleIds\": [\"de-DE\", \"es-ES\"], \"jobStatus\": \"IN_PROGRESS\"}]}}}"
       }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/job-batches-api/v2/projects/proj1/batches?translationJobUid=job-uid-1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"totalCount\": 1, \"items\": [{\"batchUid\": \"b1\", \"status\": \"COMPLETED\", \"translationJobUid\": \"job-uid-1\"}]}}}"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/job-batches-api/v2/projects/proj1/batches/b1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\": {\"code\": \"SUCCESS\", \"data\": {\"batchUid\": \"b1\", \"status\": \"COMPLETED\", \"files\": [{\"fileUri\": \"/example-org/example-site/docs/page.html\", \"status\": \"COMPLETED\", \"errors\": []}, {\"fileUri\": \"/example-org/example-site/fragments/nav.html\", \"status\": \"COMPLETED\", \"errors\": []}]}}}"
+      }
     }
   ]
 }

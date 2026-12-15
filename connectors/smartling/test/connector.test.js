@@ -77,7 +77,8 @@ describe('smartling connector', () => {
       ]);
       const result = await connector.submit({
         site,
-        options: { ...options, workflowUid: 'wf1' },
+        options,
+        submitOptions: { workflowUid: 'wf1' },
         title: 'x'.repeat(300),
         items: [item, { ...item, id: 'p2', path: 'data/list.json' }],
         targets: ['de-DE'],
@@ -125,47 +126,24 @@ describe('smartling connector', () => {
       assert.deepStrictEqual(fake.pending(), []);
     });
 
-    it('adds a new batch to the job from an earlier call', async () => {
-      const { host, fake } = hostWith([
-        {
-          request: {
-            method: 'POST',
-            url: `${API}/job-batches-api/v2/projects/proj1/batches`,
-            body: { authorize: false, translationJobUid: 'job1', fileUris: ['/acme/www/other.html'] },
-          },
-          response: ok({ batchUid: 'b3' }),
-        },
-        { request: { method: 'POST', url: `${API}/job-batches-api/v2/projects/proj1/batches/b3/file` }, response: ok({}, 202) },
-      ]);
+    it('needs a project from the submit or site options', async () => {
+      const { host, fake } = hostWith([]);
       const result = await connector.submit({
-        site,
-        options,
-        title: 't',
-        items: [{ ...item, id: 'p2', path: '/other' }],
-        targets: ['de-DE'],
-        submissionKey: 'sub-1',
-        state: baseState,
+        site, options: { accountUid: 'acct1' }, title: 't', items: [item], targets: ['de-DE'], submissionKey: 'sub-1',
       }, host);
-      assert.deepStrictEqual(result.state.files, { p1: '/page.html', p2: '/other.html' });
-      assert.deepStrictEqual(result.jobs, [{ id: 'job1', targets: ['de-DE'] }]);
-      assert.deepStrictEqual(fake.pending(), []);
-    });
-
-    it('rejects targets that the earlier job does not have', async () => {
-      const { host } = hostWith([]);
-      const result = await connector.submit({
-        site, options, title: 't', items: [item], targets: ['fr-FR'], submissionKey: 'sub-1', state: baseState,
-      }, host);
-      assert.strictEqual(result.error.code, 'unsupported-language');
+      assert.strictEqual(result.error.code, 'invalid-content');
+      assert.deepStrictEqual(fake.calls, []);
     });
 
     it('names the item whose upload failed', async () => {
       const { host } = hostWith([
+        project,
+        { request: { method: 'POST', url: `${API}/jobs-api/v3/projects/proj1/jobs` }, response: ok({ translationJobUid: 'job1' }) },
         { request: { method: 'POST', url: `${API}/job-batches-api/v2/projects/proj1/batches` }, response: ok({ batchUid: 'b4' }) },
         { request: { method: 'POST', url: `${API}/job-batches-api/v2/projects/proj1/batches/b4/file` }, response: fail(400, 'Bad file') },
       ]);
       const result = await connector.submit({
-        site, options, title: 't', items: [item], targets: ['de-DE'], submissionKey: 'sub-1', state: baseState,
+        site, options, title: 't', items: [item], targets: ['de-DE'], submissionKey: 'sub-1',
       }, host);
       assert.deepStrictEqual(result.error, { code: 'invalid-content', message: 'upload of p1 failed: Bad file' });
     });
@@ -182,7 +160,8 @@ describe('smartling connector', () => {
         ]);
         const result = await connector.submit({
           site,
-          options: { ...options, autoAuthorize: true, workflowUid: 'wf1' },
+          options,
+          submitOptions: { autoAuthorize: true, workflowUid: 'wf1' },
           title: 't',
           items: [item],
           targets: ['de-DE', 'es-ES'],
@@ -277,22 +256,111 @@ describe('smartling connector', () => {
   });
 
   describe('reconcile', () => {
-    it('returns notFound when no job has the submission key as its reference number', async () => {
-      const { host } = hostWith([{
-        request: { url: `${API}/jobs-api/v3/projects/proj1/jobs?jobName=sub-1` },
-        response: ok({ items: [{ translationJobUid: 'j', referenceNumber: 'sub-10' }] }),
-      }]);
-      const result = await connector.reconcile({ site, options, submissionKey: 'sub-1' }, host);
+    const jobs = (items) => ({
+      request: { url: `${API}/jobs-api/v3/projects/proj1/jobs?jobName=sub-1` },
+      response: ok({ items }),
+    });
+    const batches = (files) => [
+      {
+        request: { url: `${API}/job-batches-api/v2/projects/proj1/batches?translationJobUid=job1` },
+        response: ok({ items: [{ batchUid: 'b1' }] }),
+      },
+      {
+        request: { url: `${API}/job-batches-api/v2/projects/proj1/batches/b1` },
+        response: ok({ batchUid: 'b1', files }),
+      },
+    ];
+    const input = {
+      site, options, submissionKey: 'sub-1', items: [{ id: 'p1', path: '/page' }], targets: ['de-DE'],
+    };
+
+    it('returns notFound when no active job has the submission key as its reference number', async () => {
+      const { host } = hostWith([jobs([
+        { translationJobUid: 'j', referenceNumber: 'sub-10' },
+        { translationJobUid: 'j2', referenceNumber: 'sub-1', jobStatus: 'CANCELLED' },
+      ])]);
+      const result = await connector.reconcile(input, host);
       assert.deepStrictEqual(result, { notFound: true });
     });
 
-    it('returns a state that submit can resume', async () => {
+    it('returns the full state when every file was uploaded', async () => {
+      const { host, fake } = hostWith([
+        jobs([{ translationJobUid: 'job1', referenceNumber: 'sub-1', jobStatus: 'AWAITING_AUTHORIZATION' }]),
+        ...batches([{ fileUri: '/acme/www/page.html', status: 'COMPLETED' }]),
+      ]);
+      const result = await connector.reconcile(input, host);
+      assert.deepStrictEqual(result.state, baseState);
+      assert.deepStrictEqual(fake.pending(), []);
+    });
+
+    it('cancels a job with a missing or failed upload', async () => {
+      const { host, fake } = hostWith([
+        jobs([{ translationJobUid: 'job1', referenceNumber: 'sub-1', jobStatus: 'DRAFT' }]),
+        ...batches([{ fileUri: '/acme/www/page.html', status: 'UPLOAD_FAILED' }]),
+        {
+          request: { method: 'POST', url: `${JOB}/cancel`, body: { reason: 'Incomplete upload, resubmitting' } },
+          response: ok({}),
+        },
+      ]);
+      const result = await connector.reconcile(input, host);
+      assert.deepStrictEqual(result, { notFound: true });
+      assert.deepStrictEqual(fake.pending(), []);
+    });
+  });
+
+  describe('languages', () => {
+    it('returns no pairs when the project has no enabled targets', async () => {
       const { host } = hostWith([{
-        request: { url: `${API}/jobs-api/v3/projects/proj1/jobs?jobName=sub-1` },
-        response: ok({ items: [{ translationJobUid: 'job1', referenceNumber: 'sub-1', targetLocaleIds: ['de-DE'] }] }),
+        ...project,
+        response: ok({ accountUid: 'acct1', sourceLocaleId: 'en-US', targetLocales: [{ localeId: 'de-DE', enabled: false }] }),
       }]);
-      const result = await connector.reconcile({ site, options, submissionKey: 'sub-1' }, host);
-      assert.deepStrictEqual(result.state, { ...baseState, files: {} });
+      const result = await connector.languages({ site, options }, host);
+      assert.deepStrictEqual(result, { pairs: [] });
+    });
+  });
+
+  describe('choices', () => {
+    const projectsPage = (offset) => `${API}/accounts-api/v2/accounts/acct1/projects?offset=${offset}&limit=500`;
+
+    it('marks the project list incomplete when a later page fails', async () => {
+      const first = Array.from({ length: 500 }, (_, i) => ({ projectId: `p${i}`, projectName: `P${i}` }));
+      const { host } = hostWith([
+        { request: { url: projectsPage(0) }, response: ok({ totalCount: 600, items: first }) },
+        { request: { url: projectsPage(500) }, response: { status: 502, body: '' } },
+      ]);
+      const result = await connector.choices({
+        site, options: { accountUid: 'acct1' }, scope: 'submit', field: 'projectId',
+      }, host);
+      assert.strictEqual(result.items.length, 500);
+      assert.strictEqual(result.incomplete, true);
+    });
+
+    it('looks up the account from the deprecated projectId option', async () => {
+      const { host, fake } = hostWith([
+        project,
+        { request: { url: projectsPage(0) }, response: ok({ totalCount: 1, items: [{ projectId: 'proj1', projectName: 'Website' }] }) },
+      ]);
+      const result = await connector.choices({
+        site, options, scope: 'submit', field: 'projectId',
+      }, host);
+      assert.deepStrictEqual(result, { items: [{ value: 'proj1', label: 'Website' }] });
+      assert.deepStrictEqual(fake.pending(), []);
+    });
+
+    it('offers only the project default before a project is chosen', async () => {
+      const { host } = hostWith([]);
+      const result = await connector.choices({
+        site, options: { accountUid: 'acct1' }, scope: 'submit', field: 'workflowUid',
+      }, host);
+      assert.deepStrictEqual(result, { items: [{ value: '', label: 'Project default' }] });
+    });
+
+    it('rejects unknown fields', async () => {
+      const { host } = hostWith([]);
+      const result = await connector.choices({
+        site, options, scope: 'site', field: 'projectId',
+      }, host);
+      assert.strictEqual(result.error.code, 'not-found');
     });
   });
 

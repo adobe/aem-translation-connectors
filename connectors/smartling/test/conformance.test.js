@@ -43,11 +43,12 @@ const submitInput = {
   targets: ['de-DE', 'es-ES'],
   dueDate: '2026-06-01T00:00:00Z',
   submissionKey: 'sub-123',
+  submitOptions: { projectId: 'proj1', autoAuthorize: true, workflowUid: 'wf1' },
 };
 
 await conformance({
   dir: new URL('..', import.meta.url),
-  options: { projectId: 'proj1', autoAuthorize: true, workflowUid: 'wf1' },
+  options: { accountUid: 'acct1' },
   scenarios: {
     languages: 'languages',
     submit: { fixture: 'submit', input: submitInput },
@@ -55,6 +56,12 @@ await conformance({
     fetch: { fixture: 'fetch', lang: 'de-DE' },
     cancel: { fixture: 'cancel', lang: 'es-ES' },
     reconcile: 'reconcile',
+    choices: [
+      { scope: 'submit', field: 'projectId', fixture: 'choices-projects' },
+      {
+        scope: 'submit', field: 'workflowUid', fixture: 'choices-workflows', submitOptions: { projectId: 'proj1' },
+      },
+    ],
     errors: [
       { method: 'languages', fixture: 'error-auth', code: 'auth-failed' },
       {

@@ -89,11 +89,21 @@ async function mapLimit(list, limit, fn) {
 
 const q = encodeURIComponent;
 
+const PROJECTS_PAGE_SIZE = 500;
+const PROJECTS_MAX_PAGES = 20;
+const WORKFLOWS_LIMIT = 500;
+const INACTIVE_JOB_STATUSES = new Set(['CANCELLED', 'CLOSED', 'DELETED']);
+const FAILED_FILE_STATUSES = new Set(['UPLOAD_FAILED', 'ATTACH_FAILED', 'CANCELED']);
+
 function resolveOptions(options = {}, submitOptions = {}) {
+  const projectId = submitOptions.projectId ?? options.projectId;
+  if (!projectId) {
+    return connectorError('invalid-content', 'Choose a Smartling project for this job.');
+  }
   return {
-    projectId: submitOptions.projectId ?? options.projectId,
-    autoAuthorize: submitOptions.autoAuthorize ?? options.autoAuthorize ?? false,
-    workflowUid: (submitOptions.workflowUid ?? options.workflowUid) || undefined,
+    projectId,
+    autoAuthorize: submitOptions.autoAuthorize ?? false,
+    workflowUid: submitOptions.workflowUid || undefined,
   };
 }
 
@@ -108,8 +118,16 @@ function toFilePath(path) {
   return last.includes('.') ? clean : `${clean}.html`;
 }
 
+function filesFor(items) {
+  return Object.fromEntries(items.map(({ id, path }) => [id, toFilePath(path)]));
+}
+
 function fileUri(state, id) {
   return `${state.prefix}${state.files[id]}`;
+}
+
+function jobPath(state) {
+  return `/jobs-api/v3/projects/${q(state.projectId)}/jobs/${q(state.jobUid)}`;
 }
 
 function jobName(title, submissionKey) {
@@ -120,6 +138,49 @@ function jobName(title, submissionKey) {
 
 async function getProject(host, projectId) {
   return call(host, 'GET', `/projects-api/v2/projects/${q(projectId)}`);
+}
+
+// Uses the accountUid site option, or looks it up from the deprecated projectId option.
+async function resolveAccount(host, options = {}) {
+  if (options.accountUid) {
+    return { accountUid: options.accountUid };
+  }
+  if (!options.projectId) {
+    return connectorError('invalid-content', 'Set the Smartling accountUid site option.');
+  }
+  const project = await getProject(host, options.projectId);
+  if (project.error) {
+    return project;
+  }
+  return { accountUid: project.data.accountUid, project: project.data };
+}
+
+// Lists the account's non-archived projects. A failed later page or the page cap marks the
+// list incomplete; a failed first page is an error.
+async function listProjects(host, accountUid) {
+  const items = [];
+  for (let page = 0; page < PROJECTS_MAX_PAGES; page += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const res = await call(host, 'GET', `/accounts-api/v2/accounts/${q(accountUid)}/projects?offset=${items.length}&limit=${PROJECTS_PAGE_SIZE}`);
+    if (res.error) {
+      return page === 0 ? res : { items: items.filter((p) => !p.archived), incomplete: true };
+    }
+    const pageItems = res.data.items ?? [];
+    items.push(...pageItems);
+    const done = !pageItems.length || (Number.isFinite(res.data.totalCount)
+      ? items.length >= res.data.totalCount
+      : pageItems.length < PROJECTS_PAGE_SIZE);
+    if (done) {
+      return { items: items.filter((p) => !p.archived), incomplete: false };
+    }
+  }
+  return { items: items.filter((p) => !p.archived), incomplete: true };
+}
+
+function enabledTargets(project) {
+  return (project.targetLocales ?? [])
+    .filter(({ enabled }) => enabled !== false)
+    .map(({ localeId }) => localeId);
 }
 
 async function checkWorkflow(host, project, workflowUid, targets) {
@@ -147,16 +208,42 @@ async function checkWorkflow(host, project, workflowUid, targets) {
   return {};
 }
 
+// With the deprecated projectId option, lists that project's languages. Otherwise merges the
+// languages of every active project in the account by source locale.
 async function languages({ options }, host) {
-  const res = await getProject(host, options.projectId);
-  if (res.error) {
-    return res;
+  let projects;
+  if (options.projectId) {
+    const res = await getProject(host, options.projectId);
+    if (res.error) {
+      return res;
+    }
+    projects = [res.data];
+  } else {
+    const account = await resolveAccount(host, options);
+    if (account.error) {
+      return account;
+    }
+    const list = await listProjects(host, account.accountUid);
+    if (list.error) {
+      return list;
+    }
+    projects = await mapLimit(list.items, STATUS_CONCURRENCY, (p) => getProject(host, p.projectId));
+    const failed = projects.find((res) => res.error);
+    if (failed) {
+      return failed;
+    }
+    projects = projects.map(({ data }) => data);
   }
-  const { sourceLocaleId, targetLocales = [] } = res.data;
-  const targets = targetLocales
-    .filter(({ enabled }) => enabled !== false)
-    .map(({ localeId }) => localeId);
-  return { pairs: [{ source: sourceLocaleId, targets }] };
+  const bySource = new Map();
+  projects.forEach((project) => {
+    const targets = bySource.get(project.sourceLocaleId) ?? new Set();
+    enabledTargets(project).forEach((lang) => targets.add(lang));
+    bySource.set(project.sourceLocaleId, targets);
+  });
+  const pairs = [...bySource]
+    .filter(([source, targets]) => source && targets.size)
+    .map(([source, targets]) => ({ source, targets: [...targets] }));
+  return { pairs };
 }
 
 async function startJob(host, {
@@ -186,40 +273,34 @@ async function startJob(host, {
   return { jobUid: job.data.translationJobUid };
 }
 
-async function submit({
-  site, options, submitOptions, title, items, targets, dueDate, submissionKey, state: prior,
-}, host) {
-  let state;
-  if (prior?.jobUid) {
-    const extra = targets.filter((lang) => !prior.targets.includes(lang));
-    if (extra.length) {
-      return connectorError('unsupported-language', `the Smartling job was created without: ${extra.join(', ')}`);
-    }
-    state = structuredClone(prior);
-  } else {
-    const resolved = resolveOptions(options, submitOptions);
-    const started = await startJob(host, {
-      resolved, title, targets, dueDate, submissionKey,
-    });
-    if (started.error) {
-      return started;
-    }
-    state = {
-      projectId: resolved.projectId,
-      jobUid: started.jobUid,
-      autoAuthorize: resolved.autoAuthorize,
-      ...(resolved.workflowUid ? { workflowUid: resolved.workflowUid } : {}),
-      prefix: filePrefix(site),
-      targets,
-      files: {},
-    };
-  }
+function newState(site, resolved, jobUid, items, targets) {
+  return {
+    projectId: resolved.projectId,
+    jobUid,
+    autoAuthorize: resolved.autoAuthorize,
+    ...(resolved.workflowUid ? { workflowUid: resolved.workflowUid } : {}),
+    prefix: filePrefix(site),
+    targets,
+    files: filesFor(items),
+  };
+}
 
-  const added = items.map(({ id, path }) => ({ id, path: toFilePath(path) }));
-  added.forEach(({ id, path }) => {
-    state.files[id] = path;
+// Each submit call creates one job with one batch.
+async function submit({
+  site, options, submitOptions, title, items, targets, dueDate, submissionKey,
+}, host) {
+  const resolved = resolveOptions(options, submitOptions);
+  if (resolved.error) {
+    return resolved;
+  }
+  const started = await startJob(host, {
+    resolved, title, targets, dueDate, submissionKey,
   });
-  const uris = added.map(({ id }) => fileUri(state, id));
+  if (started.error) {
+    return started;
+  }
+  const state = newState(site, resolved, started.jobUid, items, targets);
+  const uris = items.map(({ id }) => fileUri(state, id));
 
   const localeWorkflows = state.autoAuthorize && state.workflowUid
     ? targets.map((targetLocaleId) => ({ targetLocaleId, workflowUid: state.workflowUid }))
@@ -241,7 +322,7 @@ async function submit({
   for (const [i, item] of items.entries()) {
     const form = multipart([
       {
-        name: 'file', value: item.html, filename: added[i].path.split('/').pop(), contentType: 'text/html',
+        name: 'file', value: item.html, filename: state.files[item.id].split('/').pop(), contentType: 'text/html',
       },
       { name: 'fileUri', value: uris[i] },
       { name: 'fileType', value: 'html' },
@@ -257,32 +338,139 @@ async function submit({
   return { state, jobs: [{ id: state.jobUid, targets }] };
 }
 
-// Recovers the job but not the files. The host calls submit again with this state to upload them.
-async function reconcile({ site, options, submissionKey }, host) {
-  const res = await call(host, 'GET', `/jobs-api/v3/projects/${q(options.projectId)}/jobs?jobName=${q(submissionKey)}`);
+async function batchFiles(host, projectId, jobUid) {
+  const list = await call(host, 'GET', `/job-batches-api/v2/projects/${q(projectId)}/batches?translationJobUid=${q(jobUid)}`);
+  if (list.error) {
+    return list;
+  }
+  const details = await mapLimit(list.data.items ?? [], STATUS_CONCURRENCY, ({ batchUid }) => call(
+    host,
+    'GET',
+    `/job-batches-api/v2/projects/${q(projectId)}/batches/${q(batchUid)}`,
+  ));
+  const failed = details.find((res) => res.error);
+  if (failed) {
+    return failed;
+  }
+  return { files: details.flatMap(({ data }) => data.files ?? []) };
+}
+
+// Finds the job from an interrupted submit. The job counts only if every file was uploaded.
+// Otherwise the job is cancelled so the host can submit again.
+async function reconcile({
+  site, options, submitOptions, submissionKey, items = [], targets = [],
+}, host) {
+  const resolved = resolveOptions(options, submitOptions);
+  if (resolved.error) {
+    return resolved;
+  }
+  const res = await call(host, 'GET', `/jobs-api/v3/projects/${q(resolved.projectId)}/jobs?jobName=${q(submissionKey)}`);
   if (res.error) {
     return res;
   }
-  const job = (res.data.items ?? []).find((item) => item.referenceNumber === submissionKey);
+  const job = (res.data.items ?? []).find((item) => item.referenceNumber === submissionKey
+    && !INACTIVE_JOB_STATUSES.has(item.jobStatus));
   if (!job) {
     return { notFound: true };
   }
-  const resolved = resolveOptions(options);
+  const state = newState(
+    site,
+    resolved,
+    job.translationJobUid,
+    items,
+    targets.length ? targets : (job.targetLocaleIds ?? []),
+  );
+  const batches = await batchFiles(host, state.projectId, state.jobUid);
+  if (batches.error) {
+    return batches;
+  }
+  const uploaded = new Set(batches.files
+    .filter((file) => !FAILED_FILE_STATUSES.has(file.status))
+    .map((file) => file.fileUri));
+  const complete = items.length > 0 && items.every(({ id }) => uploaded.has(fileUri(state, id)));
+  if (complete) {
+    return { state };
+  }
+  const cancelled = await call(host, 'POST', `${jobPath(state)}/cancel`, {
+    json: { reason: 'Incomplete upload, resubmitting' },
+  });
+  if (cancelled.error) {
+    return cancelled;
+  }
+  return { notFound: true };
+}
+
+async function projectChoices(host, options) {
+  const account = await resolveAccount(host, options);
+  if (account.error) {
+    return account;
+  }
+  const list = await listProjects(host, account.accountUid);
+  if (list.error) {
+    return list;
+  }
   return {
-    state: {
-      projectId: resolved.projectId,
-      jobUid: job.translationJobUid,
-      autoAuthorize: resolved.autoAuthorize,
-      ...(resolved.workflowUid ? { workflowUid: resolved.workflowUid } : {}),
-      prefix: filePrefix(site),
-      targets: job.targetLocaleIds ?? [],
-      files: {},
-    },
+    items: list.items.map(({ projectId, projectName }) => ({
+      value: projectId, label: projectName || projectId,
+    })),
+    ...(list.incomplete ? { incomplete: true } : {}),
   };
 }
 
-function jobPath(state) {
-  return `/jobs-api/v3/projects/${q(state.projectId)}/jobs/${q(state.jobUid)}`;
+async function searchWorkflows(host, accountUid, filter) {
+  const res = await call(host, 'POST', `/workflows-api/v3/accounts/${q(accountUid)}/workflows`, {
+    json: { ...filter, limit: WORKFLOWS_LIMIT },
+  });
+  if (res.error) {
+    return { items: [], incomplete: true };
+  }
+  const items = res.data.items ?? [];
+  const truncated = items.length >= WORKFLOWS_LIMIT || res.data.totalCount > items.length;
+  return { items, incomplete: truncated };
+}
+
+// Lists workflows that can authorize jobs from the project's source locale: the project's own
+// workflows plus the account-wide CUSTOM and LOCKED ones.
+async function workflowChoices(host, options, submitOptions) {
+  const projectDefault = { value: '', label: 'Project default' };
+  const projectId = submitOptions.projectId ?? options.projectId;
+  if (!projectId) {
+    return { items: [projectDefault] };
+  }
+  const project = await getProject(host, projectId);
+  if (project.error) {
+    return project;
+  }
+  const accountUid = options.accountUid ?? project.data.accountUid;
+  const results = await Promise.all([
+    { projectId },
+    { localePairManagementType: 'CUSTOM' },
+    { localePairManagementType: 'LOCKED' },
+  ].map((filter) => searchWorkflows(host, accountUid, filter)));
+  const { sourceLocaleId } = project.data;
+  const byUid = new Map(results
+    .flatMap((result) => result.items)
+    .filter((workflow) => !workflow.projectId || workflow.projectId === projectId)
+    .filter((workflow) => workflow.localePairs
+      ?.some((pair) => pair.sourceLocaleId === sourceLocaleId))
+    .map((workflow) => [workflow.workflowUid, {
+      value: workflow.workflowUid, label: workflow.workflowName || workflow.workflowUid,
+    }]));
+  const incomplete = results.some((result) => result.incomplete);
+  const items = [projectDefault, ...byUid.values()];
+  return incomplete ? { items, incomplete } : { items };
+}
+
+async function choices({
+  options = {}, submitOptions = {}, scope, field,
+}, host) {
+  if (scope === 'submit' && field === 'projectId') {
+    return projectChoices(host, options);
+  }
+  if (scope === 'submit' && field === 'workflowUid') {
+    return workflowChoices(host, options, submitOptions);
+  }
+  return connectorError('not-found', `Smartling has no choices for ${scope} option ${field}.`);
 }
 
 function withoutCancel(cancels, lang) {
@@ -445,5 +633,5 @@ async function cancel({ state, lang }, host) {
 }
 
 export default {
-  languages, submit, reconcile, status, fetch, cancel,
+  languages, submit, reconcile, choices, status, fetch, cancel,
 };
