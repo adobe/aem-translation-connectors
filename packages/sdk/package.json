@@ -37,7 +37,8 @@
   },
   "homepage": "https://github.com/adobe/aem-translation-connectors/tree/main/packages/sdk#readme",
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "provenance": true
   },
   "engines": {
     "node": ">=22"

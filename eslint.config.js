@@ -30,6 +30,15 @@ export default defineConfig([
   },
   source,
   {
+    files: ['connectors/*/src/**/*.js'],
+    rules: {
+      'import/no-extraneous-dependencies': ['error', {
+        ...recommended.rules['import/no-extraneous-dependencies'][1],
+        devDependencies: true,
+      }],
+    },
+  },
+  {
     ...test,
     files: [...test.files, '**/test/**/*.js'],
     rules: {
