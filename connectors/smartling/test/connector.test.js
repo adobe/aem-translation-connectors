@@ -24,9 +24,11 @@ const JOB = `${API}/jobs-api/v3/projects/proj1/jobs/job1`;
 const ok = (data, status = 200) => ({
   status, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ response: { code: 'SUCCESS', data } }),
 });
-const fail = (status, message) => ({
-  status, body: JSON.stringify({ response: { code: 'VALIDATION_ERROR', errors: [{ message }] } }),
+const fail = (status, message, key) => ({
+  status, body: JSON.stringify({ response: { code: 'VALIDATION_ERROR', errors: [{ key, message }] } }),
 });
+// Smartling answers a file status request for an unknown file with 400, not 404.
+const noFile = () => fail(400, 'The file could not be found', 'file.not.found');
 
 function hostWith(interactions) {
   const fake = createFakeHost({ manifest, interactions });
@@ -210,7 +212,7 @@ describe('smartling connector', () => {
             ],
           }),
         },
-        { request: { url: statusUrl('/new.html') }, response: fail(404, 'File not found') },
+        { request: { url: statusUrl('/new.html') }, response: noFile() },
       ]);
       const result = await connector.status({ site, options, state }, host);
       assert.deepStrictEqual(result.items, [
@@ -222,6 +224,16 @@ describe('smartling connector', () => {
         { id: 'p2', lang: 'fr-FR', status: 'queued' },
       ]);
       assert.strictEqual(result.progress, 5 / 6 / 10);
+    });
+
+    it('reports queued while Smartling is still processing a new file', async () => {
+      const state = { ...baseState, targets: ['de-DE'] };
+      const { host } = hostWith([{
+        request: { url: statusUrl('/page.html') },
+        response: fail(423, 'The file is currently being processed', 'resource.locked'),
+      }]);
+      const result = await connector.status({ site, options, state }, host);
+      assert.deepStrictEqual(result.items, [{ id: 'p1', lang: 'de-DE', status: 'queued' }]);
     });
 
     it('waits for authorization when memory matches completed some strings', async () => {
@@ -250,12 +262,11 @@ describe('smartling connector', () => {
     it('marks files the batch rejected as failed', async () => {
       const state = { ...baseState, batchUid: 'b1', files: { p1: '/page.html', p2: '/new.html' } };
       const { host, fake } = hostWith([
-        { request: { url: statusUrl('/page.html') }, response: fail(404, 'File not found') },
-        { request: { url: statusUrl('/new.html') }, response: fail(404, 'File not found') },
+        { request: { url: statusUrl('/page.html') }, response: noFile() },
+        { request: { url: statusUrl('/new.html') }, response: noFile() },
         {
           request: { url: `${API}/job-batches-api/v2/projects/proj1/batches/b1` },
           response: ok({
-            batchUid: 'b1',
             status: 'EXECUTING',
             files: [
               { fileUri: '/acme/www/sub-1/page.html', status: 'ATTACH_FAILED' },
@@ -284,7 +295,7 @@ describe('smartling connector', () => {
     });
 
     const mappingCases = [
-      ['no file status yet', fail(404, 'File not found'), false, 'queued'],
+      ['no file status yet', noFile(), false, 'queued'],
       ['no strings', ok({ totalStringCount: 0, items: [] }), false, 'ready'],
       ['missing locale, manual authorize', ok({ totalStringCount: 2, items: [] }), false, 'awaiting-authorization'],
       ['missing locale, auto-authorize', ok({ totalStringCount: 2, items: [] }), true, 'queued'],
@@ -304,7 +315,7 @@ describe('smartling connector', () => {
     it('keeps a file queued when the batch reports an unknown file status', async () => {
       const state = { ...baseState, batchUid: 'b1' };
       const { host, fake } = hostWith([
-        { request: { url: statusUrl('/page.html') }, response: fail(404, 'File not found') },
+        { request: { url: statusUrl('/page.html') }, response: noFile() },
         {
           request: { url: `${API}/job-batches-api/v2/projects/proj1/batches/b1` },
           response: ok({ files: [{ fileUri: '/acme/www/sub-1/page.html', status: 'SOMETHING_NEW' }] }),
@@ -452,9 +463,10 @@ describe('smartling connector', () => {
     const jobsUrl = (offset = 0) => `${API}/jobs-api/v3/projects/proj1/jobs?jobName=sub-1${statuses}&offset=${offset}&limit=100`;
     const batchesUrl = (offset = 0) => `${API}/job-batches-api/v2/projects/proj1/batches?translationJobUid=job1&offset=${offset}&limit=100`;
     const jobs = (items) => ({ request: { url: jobsUrl() }, response: ok({ items }) });
+    // Like the live API, the batch detail doesn't echo its batchUid.
     const batchDetail = (batchUid, files) => ({
       request: { url: `${API}/job-batches-api/v2/projects/proj1/batches/${batchUid}` },
-      response: ok({ batchUid, files }),
+      response: ok({ status: 'COMPLETED', files }),
     });
     const batches = (files) => [
       { request: { url: batchesUrl() }, response: ok({ items: [{ batchUid: 'b1' }] }) },
@@ -523,10 +535,10 @@ describe('smartling connector', () => {
       assert.strictEqual(result.error.code, 'vendor-error');
     });
 
-    it('cancels a job with a missing or failed upload', async () => {
+    ['UPLOAD_FAILED', 'DRAFT'].forEach((fileStatus) => it(`cancels a job with a ${fileStatus} upload`, async () => {
       const { host, fake } = hostWith([
         jobs([{ translationJobUid: 'job1', referenceNumber: 'sub-1', jobStatus: 'DRAFT' }]),
-        ...batches([{ fileUri: '/acme/www/sub-1/page.html', status: 'UPLOAD_FAILED' }]),
+        ...batches([{ fileUri: '/acme/www/sub-1/page.html', status: fileStatus }]),
         {
           request: { method: 'POST', url: `${JOB}/cancel`, body: { reason: 'Incomplete upload, resubmitting' } },
           response: ok({}),
@@ -535,7 +547,7 @@ describe('smartling connector', () => {
       const result = await connector.reconcile(input, host);
       assert.deepStrictEqual(result, { notFound: true });
       assert.deepStrictEqual(fake.pending(), []);
-    });
+    }));
   });
 
   describe('languages', () => {
@@ -616,6 +628,24 @@ describe('smartling connector', () => {
       const result = await connector.languages({ site, options }, host);
       assert.deepStrictEqual(result.error, {
         code: 'vendor-error', message: 'Smartling returned 502 for GET /projects-api/v2/projects/proj1',
+      });
+    });
+
+    it('names the error key when Smartling sends no message', async () => {
+      const { host } = hostWith([{ ...project, response: fail(404, '', 'resource.not.found') }]);
+      const result = await connector.languages({ site, options }, host);
+      assert.deepStrictEqual(result.error, {
+        code: 'not-found',
+        message: 'Smartling returned 404 for GET /projects-api/v2/projects/proj1 (resource.not.found)',
+      });
+    });
+
+    it('treats a 400 with a not.found key as not-found and other 400s as invalid content', async () => {
+      const missing = hostWith([{ ...project, response: noFile() }]);
+      assert.strictEqual((await connector.languages({ site, options }, missing.host)).error.code, 'not-found');
+      const invalid = hostWith([{ ...project, response: fail(400, 'Bad field', 'field.invalid') }]);
+      assert.deepStrictEqual((await connector.languages({ site, options }, invalid.host)).error, {
+        code: 'invalid-content', message: 'Bad field',
       });
     });
 

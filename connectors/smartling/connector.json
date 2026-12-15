@@ -24,7 +24,7 @@
   },
   "capabilities": {
     "cancel": true,
-    "maxBatchItems": 15,
+    "maxBatchItems": 40,
     "maxBatchBytes": 5000000,
     "formats": ["html"],
     "kinds": ["html"]

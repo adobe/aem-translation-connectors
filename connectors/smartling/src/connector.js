@@ -23,17 +23,34 @@ const ACTIVE_JOB_STATUSES = ['DRAFT', 'AWAITING_AUTHORIZATION', 'IN_PROGRESS', '
 const LIST_PAGE_SIZE = 100;
 const LIST_MAX_PAGES = 10;
 const FAILED_FILE_STATUSES = new Set(['UPLOAD_FAILED', 'ATTACH_FAILED', 'CANCELED']);
+// A batch lists every declared file as DRAFT until its upload arrives.
+const NOT_UPLOADED_STATUSES = new Set([...FAILED_FILE_STATUSES, 'DRAFT']);
 
 const q = encodeURIComponent;
 
-function vendorMessage(body, fallback) {
+function vendorErrors(body) {
   try {
-    const { response } = JSON.parse(body);
-    const messages = (response?.errors ?? []).map(({ message }) => message).filter(Boolean);
-    return messages.length ? messages.join('; ') : (response?.code ?? fallback);
+    return JSON.parse(body)?.response?.errors ?? [];
   } catch {
-    return fallback;
+    return [];
   }
+}
+
+// Some errors have an empty message, so fall back to their keys, e.g. resource.not.found.
+function vendorMessage(body, fallback) {
+  const errors = vendorErrors(body);
+  const messages = errors.map(({ message }) => message).filter(Boolean);
+  if (messages.length) {
+    return messages.join('; ');
+  }
+  const keys = errors.map(({ key }) => key).filter(Boolean);
+  return keys.length ? `${fallback} (${keys.join(', ')})` : fallback;
+}
+
+// Smartling reports some missing resources as 400 with a *.not.found key, e.g. file.not.found.
+function isNotFound(res) {
+  return res.status === 404 || (res.status === 400
+    && vendorErrors(res.body).some(({ key }) => String(key ?? '').endsWith('.not.found')));
 }
 
 // Retry-After is either whole seconds or an HTTP date.
@@ -50,7 +67,7 @@ function retryAfterSeconds(value) {
 }
 
 async function call(host, method, path, {
-  json, body, bodyEncoding, contentType, raw = false,
+  json, body, bodyEncoding, contentType, raw = false, allowLocked = false,
 } = {}) {
   const headers = {};
   let payload = body;
@@ -70,6 +87,10 @@ async function call(host, method, path, {
   if (res.error) {
     return res;
   }
+  // Smartling answers 423 while it is still processing a new file.
+  if (allowLocked && res.status === 423) {
+    return { locked: true };
+  }
   const fallback = `Smartling returned ${res.status} for ${method} ${path.split('?')[0]}`;
   if (res.status === 401 || res.status === 403) {
     return connectorError('auth-failed', vendorMessage(res.body, 'Smartling rejected the credentials'));
@@ -79,7 +100,7 @@ async function call(host, method, path, {
       retryAfter: retryAfterSeconds(res.headers?.['retry-after']),
     });
   }
-  if (res.status === 404) {
+  if (isNotFound(res)) {
     return connectorError('not-found', vendorMessage(res.body, fallback));
   }
   if (res.status === 400 || res.status === 422) {
@@ -422,7 +443,11 @@ async function batchFiles(host, projectId, jobUid) {
     return failed;
   }
   return {
-    batches: details.map(({ data }) => ({ batchUid: data.batchUid, files: data.files ?? [] })),
+    // The batch detail response doesn't include its own batchUid.
+    batches: details.map(({ data }, i) => ({
+      batchUid: list.items[i].batchUid,
+      files: data.files ?? [],
+    })),
   };
 }
 
@@ -468,7 +493,7 @@ async function reconcile({
   const uris = items.map(({ id }) => fileUri(state, id));
   const batch = found.batches.find(({ files }) => {
     const uploaded = new Set(files
-      .filter((file) => !FAILED_FILE_STATUSES.has(file.status))
+      .filter((file) => !NOT_UPLOADED_STATUSES.has(file.status))
       .map((file) => file.fileUri));
     return uris.length > 0 && uris.every((uri) => uploaded.has(uri));
   });
@@ -674,12 +699,13 @@ async function status({ state: prior }, host) {
     host,
     'GET',
     `/files-api/v2/projects/${q(state.projectId)}/file/status?fileUri=${q(fileUri(state, id))}`,
+    { allowLocked: true },
   ));
   const failed = fileStatuses.find((res) => res.error && res.error.code !== 'not-found');
   if (failed) {
     return failed;
   }
-  const rejected = await rejectedFiles(host, state, ids.filter((id, i) => fileStatuses[i].error));
+  const rejected = await rejectedFiles(host, state, ids.filter((id, i) => !fileStatuses[i].data));
   if (rejected.error) {
     return rejected;
   }
@@ -687,7 +713,7 @@ async function status({ state: prior }, host) {
   const items = [];
   let sum = 0;
   ids.forEach((id, i) => {
-    const fileStatus = fileStatuses[i].error ? undefined : fileStatuses[i].data;
+    const fileStatus = fileStatuses[i].data;
     state.targets.forEach((lang) => {
       if (cancelled.has(lang)) {
         items.push({ id, lang, status: 'cancelled' });
