@@ -1,0 +1,17 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/accounts-api/v2/accounts/acct1/projects?offset=0&limit=500"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\":{\"code\":\"SUCCESS\",\"data\":{\"totalCount\":1,\"items\":[{\"projectId\":\"proj1\",\"projectName\":\"Example project\",\"accountUid\":\"acct1\",\"archived\":false,\"sourceLocaleId\":\"en-US\"}]}}}"
+      }
+    }
+  ]
+}

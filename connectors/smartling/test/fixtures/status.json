@@ -1,0 +1,30 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/files-api/v2/projects/proj1/file/status?fileUri=%2Fexample-org%2Fexample-site%2Fsub-123%2Fdocs%2Fpage.html"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\":{\"code\":\"SUCCESS\",\"data\":{\"fileUri\":\"/example-org/example-site/sub-123/docs/page.html\",\"totalStringCount\":2,\"totalCount\":8,\"items\":[{\"localeId\":\"de-DE\",\"authorizedStringCount\":0,\"completedStringCount\":2,\"excludedStringCount\":0},{\"localeId\":\"es-ES\",\"authorizedStringCount\":0,\"completedStringCount\":2,\"excludedStringCount\":0},{\"localeId\":\"es-MX\",\"authorizedStringCount\":0,\"completedStringCount\":0,\"excludedStringCount\":0},{\"localeId\":\"fr-CA\",\"authorizedStringCount\":0,\"completedStringCount\":0,\"excludedStringCount\":0},{\"localeId\":\"fr-FR\",\"authorizedStringCount\":0,\"completedStringCount\":0,\"excludedStringCount\":0},{\"localeId\":\"it-IT\",\"authorizedStringCount\":0,\"completedStringCount\":0,\"excludedStringCount\":0},{\"localeId\":\"zh-CN\",\"authorizedStringCount\":0,\"completedStringCount\":0,\"excludedStringCount\":0},{\"localeId\":\"zh-HK\",\"authorizedStringCount\":0,\"completedStringCount\":0,\"excludedStringCount\":0}]}}}"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/files-api/v2/projects/proj1/file/status?fileUri=%2Fexample-org%2Fexample-site%2Fsub-123%2Ffragments%2Fnav.html"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\":{\"code\":\"SUCCESS\",\"data\":{\"fileUri\":\"/example-org/example-site/sub-123/fragments/nav.html\",\"totalStringCount\":1,\"totalCount\":8,\"items\":[{\"localeId\":\"de-DE\",\"authorizedStringCount\":0,\"completedStringCount\":1,\"excludedStringCount\":0},{\"localeId\":\"es-ES\",\"authorizedStringCount\":0,\"completedStringCount\":1,\"excludedStringCount\":0},{\"localeId\":\"es-MX\",\"authorizedStringCount\":0,\"completedStringCount\":0,\"excludedStringCount\":0},{\"localeId\":\"fr-CA\",\"authorizedStringCount\":0,\"completedStringCount\":0,\"excludedStringCount\":0},{\"localeId\":\"fr-FR\",\"authorizedStringCount\":0,\"completedStringCount\":0,\"excludedStringCount\":0},{\"localeId\":\"it-IT\",\"authorizedStringCount\":0,\"completedStringCount\":0,\"excludedStringCount\":0},{\"localeId\":\"zh-CN\",\"authorizedStringCount\":0,\"completedStringCount\":0,\"excludedStringCount\":0},{\"localeId\":\"zh-HK\",\"authorizedStringCount\":0,\"completedStringCount\":0,\"excludedStringCount\":0}]}}}"
+      }
+    }
+  ]
+}

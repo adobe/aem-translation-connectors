@@ -14,6 +14,8 @@ import Ajv from 'ajv';
 import {
   AUTH_PROFILES, DEFAULT_KINDS, ITEM_KINDS, LIMITS, SDK_CONTRACT_VERSION,
 } from './contract.js';
+import { hostMatches } from './hosts.js';
+import { templatePlaceholders } from './token-exchange.js';
 
 const HOST_PATTERN = '^(\\*\\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$';
 
@@ -42,9 +44,15 @@ const jsonSchema = { type: 'object' };
 
 const httpsUrl = { type: 'string', pattern: '^https://[^\\s]+$' };
 
+const jsonPointer = { type: 'string', pattern: '^(/([^~/]|~[01])*)*$' };
+
+const bodyTemplate = { type: 'object', minProperties: 1 };
+
 function forProfiles(profiles, then) {
   return { if: { properties: { profile: { enum: profiles } } }, then };
 }
+
+const TOKEN_EXCHANGE_FIELDS = ['tokenRequest', 'tokenResponse', 'refresh'];
 
 const auth = {
   type: 'object',
@@ -56,8 +64,45 @@ const auth = {
     header: { type: 'string', pattern: "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$" },
     tokenUrl: httpsUrl,
     authorizeUrl: { type: 'string', minLength: 1 },
+    tokenRequest: {
+      type: 'object',
+      required: ['body'],
+      additionalProperties: false,
+      properties: { body: bodyTemplate },
+    },
+    tokenResponse: {
+      type: 'object',
+      required: ['accessToken'],
+      additionalProperties: false,
+      properties: {
+        accessToken: jsonPointer,
+        expiresIn: jsonPointer,
+        refreshToken: jsonPointer,
+      },
+    },
+    refresh: {
+      type: 'object',
+      required: ['url', 'body'],
+      additionalProperties: false,
+      properties: { url: httpsUrl, body: bodyTemplate },
+    },
   },
   allOf: [
+    {
+      if: { not: { properties: { profile: { const: 'token-exchange' } } } },
+      then: { not: { anyOf: TOKEN_EXCHANGE_FIELDS.map((key) => ({ required: [key] })) } },
+    },
+    {
+      if: { required: ['tokenRequest'] },
+      then: { required: ['tokenResponse'] },
+    },
+    {
+      if: { required: ['refresh'] },
+      then: {
+        required: ['tokenRequest'],
+        properties: { tokenResponse: { type: 'object', required: ['refreshToken'] } },
+      },
+    },
     forProfiles(['api-key-header'], {
       required: ['credentials', 'header'],
       properties: { credentials: { maxItems: 1 } },
@@ -73,6 +118,7 @@ const auth = {
     forProfiles(['token-exchange', 'oauth-client-credentials', 'oauth-password'], {
       required: ['credentials', 'tokenUrl'],
     }),
+    forProfiles(['token-exchange'], { required: ['tokenRequest'] }),
     forProfiles(['platform-credential', 'user-session'], {
       properties: { credentials: { maxItems: 0 } },
     }),
@@ -124,10 +170,63 @@ const ajv = new Ajv({ allErrors: true, useDefaults: true });
 const validateShape = ajv.compile(MANIFEST_SCHEMA);
 const schemaChecker = new Ajv({ allErrors: true });
 
+function hostnameOf(url) {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return undefined;
+  }
+}
+
+function checkAuthHosts({ auth: { tokenUrl, refresh }, egressHosts }, errors) {
+  [['/auth/tokenUrl', tokenUrl], ['/auth/refresh/url', refresh?.url]]
+    .filter(([, url]) => url && !hostMatches(hostnameOf(url), egressHosts))
+    .forEach(([path]) => errors.push(`${path} host is not in egressHosts`));
+}
+
+const OPTION_SCOPES = Object.freeze({ site: 'options', submit: 'submitOptions' });
+
+// Submit options may depend on site options as well as on each other.
+function checkOptionFields(manifest, errors) {
+  const site = manifest.options?.properties ?? {};
+  Object.entries(OPTION_SCOPES).forEach(([scope, key]) => {
+    const properties = manifest[key]?.properties ?? {};
+    const known = scope === 'submit' ? { ...site, ...properties } : properties;
+    Object.entries(properties).forEach(([name, field]) => {
+      const dependsOn = field?.['x-depends-on'];
+      if (dependsOn === undefined) {
+        return;
+      }
+      const path = `/${key}/properties/${name}/x-depends-on`;
+      if (!Array.isArray(dependsOn) || !dependsOn.every((dep) => typeof dep === 'string')) {
+        errors.push(`${path} must be an array of option names`);
+        return;
+      }
+      dependsOn
+        .filter((dep) => dep === name || !known[dep])
+        .forEach((dep) => errors.push(`${path} names "${dep}", which is not another option`));
+    });
+  });
+}
+
+/**
+ * Lists the option fields marked `x-choices: true` in a manifest. `scope` is `site` for
+ * `options` and `submit` for `submitOptions`.
+ * @param {object} manifest
+ * @returns {{ scope: 'site'|'submit', field: string }[]}
+ */
+export function choiceFields(manifest) {
+  return Object.entries(OPTION_SCOPES).flatMap(([scope, key]) => Object
+    .entries(manifest?.[key]?.properties ?? {})
+    .filter(([, field]) => field?.['x-choices'] === true)
+    .map(([field]) => ({ scope, field })));
+}
+
 function formatErrors(errors) {
   return errors
     .filter(({ keyword }) => keyword !== 'if')
-    .map(({ instancePath, message }) => `${instancePath || '/'} ${message}`);
+    .map(({ instancePath, message }) => `${instancePath || '/'} ${message}`)
+    .filter((error, i, all) => all.indexOf(error) === i);
 }
 
 /**
@@ -150,6 +249,20 @@ export function validateManifest(manifest, { built = false } = {}) {
   ['options', 'submitOptions']
     .filter((key) => manifest[key] && !schemaChecker.validateSchema(manifest[key]))
     .forEach((key) => errors.push(`/${key} is not a valid JSON Schema`));
+  checkOptionFields(manifest, errors);
+  checkAuthHosts(manifest, errors);
+  const { credentials = [], tokenRequest, refresh } = manifest.auth;
+  const credentialNames = credentials.map(({ name }) => name);
+  templatePlaceholders(tokenRequest?.body).forEach((name) => {
+    if (!credentialNames.includes(name)) {
+      errors.push(`/auth/tokenRequest/body uses {{${name}}}, which is not a credential`);
+    } else if (!credentials.find((c) => c.name === name).required) {
+      errors.push(`/auth/tokenRequest/body uses {{${name}}}, so credential "${name}" must be required`);
+    }
+  });
+  templatePlaceholders(refresh?.body)
+    .filter((name) => name !== 'refreshToken')
+    .forEach((name) => errors.push(`/auth/refresh/body uses {{${name}}}; only {{refreshToken}} is allowed`));
   const { kinds, maxAssetBytes } = manifest.capabilities;
   if (kinds.includes('asset')) {
     if (!manifest.signedUrlHosts) {

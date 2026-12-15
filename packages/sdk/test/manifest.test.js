@@ -11,9 +11,9 @@
  */
 
 import assert from 'node:assert';
-import { validateManifest } from '../src/index.js';
+import { choiceFields, validateManifest } from '../src/index.js';
 
-function manifest(overrides = {}) {
+function baseManifest(overrides = {}) {
   return {
     id: 'sample',
     name: 'Sample',
@@ -31,6 +31,8 @@ function manifest(overrides = {}) {
     ...overrides,
   };
 }
+
+const manifest = baseManifest;
 
 const INTEGRITY = `sha384-${'A'.repeat(64)}`;
 
@@ -108,14 +110,90 @@ describe('validateManifest', () => {
   });
 
   it('requires an https tokenUrl for token profiles', () => {
-    ['token-exchange', 'oauth-client-credentials', 'oauth-password'].forEach((profile) => {
+    const egressHosts = ['api.example.com', 'auth.example.com'];
+    ['oauth-client-credentials', 'oauth-password'].forEach((profile) => {
       const credentials = [{ name: 'id' }, { name: 'secret' }];
       const missing = validateManifest(manifest({ auth: { profile, credentials } })).errors;
       assert.deepStrictEqual(missing, ["/auth must have required property 'tokenUrl'"], profile);
       const http = { profile, credentials, tokenUrl: 'http://auth.example.com/token' };
-      assert.strictEqual(validateManifest(manifest({ auth: http })).valid, false, profile);
+      const result = validateManifest(manifest({ egressHosts, auth: http }));
+      assert.strictEqual(result.valid, false, profile);
       const auth = { profile, credentials, tokenUrl: 'https://auth.example.com/token' };
-      assert.strictEqual(validateManifest(manifest({ auth })).valid, true, profile);
+      assert.strictEqual(validateManifest(manifest({ egressHosts, auth })).valid, true, profile);
+    });
+  });
+
+  it('requires the tokenUrl host to be an egress host', () => {
+    const auth = {
+      profile: 'oauth-client-credentials',
+      credentials: [{ name: 'id' }],
+      tokenUrl: 'https://auth.example.com/token',
+    };
+    assert.deepStrictEqual(validateManifest(manifest({ auth })).errors, [
+      '/auth/tokenUrl host is not in egressHosts',
+    ]);
+    const wildcard = manifest({ auth, egressHosts: ['*.example.com'] });
+    assert.strictEqual(validateManifest(wildcard).valid, true);
+  });
+
+  describe('choice fields', () => {
+    it('accepts x- keywords and the deprecated keyword in option schemas', () => {
+      const field = {
+        type: 'string', deprecated: true, 'x-choices': true, 'x-depends-on': ['accountUid'],
+      };
+      const m = manifest({
+        options: { type: 'object', properties: { accountUid: { type: 'string' }, projectId: field } },
+      });
+      assert.deepStrictEqual(validateManifest(m).errors, []);
+    });
+
+    it('lists site and submit fields marked x-choices', () => {
+      const m = manifest({
+        options: { type: 'object', properties: { a: { type: 'string', 'x-choices': true }, b: {} } },
+        submitOptions: {
+          type: 'object',
+          properties: { c: { type: 'string', 'x-choices': true, 'x-depends-on': ['a'] } },
+        },
+      });
+      assert.deepStrictEqual(validateManifest(m).errors, []);
+      assert.deepStrictEqual(choiceFields(m), [
+        { scope: 'site', field: 'a' },
+        { scope: 'submit', field: 'c' },
+      ]);
+    });
+
+    it('does not let site options depend on submit options', () => {
+      const m = manifest({
+        options: { type: 'object', properties: { a: { type: 'string', 'x-depends-on': ['c'] } } },
+        submitOptions: { type: 'object', properties: { c: { type: 'string' } } },
+      });
+      assert.deepStrictEqual(validateManifest(m).errors, [
+        '/options/properties/a/x-depends-on names "c", which is not another option',
+      ]);
+    });
+  });
+
+  describe('x-depends-on', () => {
+    const options = (field) => ({
+      type: 'object',
+      properties: { projectId: { type: 'string' }, workflow: { type: 'string', ...field } },
+    });
+
+    it('accepts names of other options', () => {
+      const m = manifest({ options: options({ 'x-choices': true, 'x-depends-on': ['projectId'] }) });
+      assert.deepStrictEqual(validateManifest(m).errors, []);
+    });
+
+    it('rejects unknown names, self references, and non-arrays', () => {
+      const bad = manifest({ options: options({ 'x-depends-on': ['nope', 'workflow'] }) });
+      assert.deepStrictEqual(validateManifest(bad).errors, [
+        '/options/properties/workflow/x-depends-on names "nope", which is not another option',
+        '/options/properties/workflow/x-depends-on names "workflow", which is not another option',
+      ]);
+      const str = manifest({ options: options({ 'x-depends-on': 'projectId' }) });
+      assert.deepStrictEqual(validateManifest(str).errors, [
+        '/options/properties/workflow/x-depends-on must be an array of option names',
+      ]);
     });
   });
 
@@ -172,5 +250,103 @@ describe('validateManifest', () => {
   it('accepts context entries', () => {
     const context = [{ name: 'glossary', required: false }, { name: 'brief' }];
     assert.strictEqual(validateManifest(manifest({ context })).valid, true);
+  });
+
+  describe('token-exchange request and response mapping', () => {
+    const egressHosts = ['api.example.com', 'auth.example.com'];
+    const withAuth = (overrides) => baseManifest({ egressHosts, ...overrides });
+    const exchange = (extra = {}) => ({
+      profile: 'token-exchange',
+      tokenUrl: 'https://auth.example.com/authenticate',
+      credentials: [{ name: 'user', required: true }, { name: 'secret', required: true }],
+      tokenRequest: { body: { userIdentifier: '{{user}}', userSecret: '{{secret}}' } },
+      tokenResponse: {
+        accessToken: '/response/data/accessToken',
+        expiresIn: '/response/data/expiresIn',
+        refreshToken: '/response/data/refreshToken',
+      },
+      refresh: {
+        url: 'https://auth.example.com/authenticate/refresh',
+        body: { refreshToken: '{{refreshToken}}' },
+      },
+      ...extra,
+    });
+
+    it('accepts a full mapping', () => {
+      assert.deepStrictEqual(validateManifest(withAuth({ auth: exchange() })).errors, []);
+    });
+
+    it('rejects the mapping on other profiles', () => {
+      const auth = {
+        ...manifest().auth,
+        tokenResponse: { accessToken: '/access_token' },
+      };
+      assert.strictEqual(validateManifest(withAuth({ auth })).valid, false);
+    });
+
+    it('requires tokenResponse with tokenRequest', () => {
+      const auth = exchange();
+      delete auth.tokenResponse;
+      delete auth.refresh;
+      assert.deepStrictEqual(validateManifest(withAuth({ auth })).errors, [
+        "/auth must have required property 'tokenResponse'",
+      ]);
+    });
+
+    it('requires tokenRequest and a refreshToken pointer with refresh', () => {
+      const noRequest = exchange();
+      delete noRequest.tokenRequest;
+      assert.deepStrictEqual(validateManifest(withAuth({ auth: noRequest })).errors, [
+        "/auth must have required property 'tokenRequest'",
+      ]);
+      const noPointer = exchange({ tokenResponse: { accessToken: '/a' } });
+      assert.deepStrictEqual(validateManifest(withAuth({ auth: noPointer })).errors, [
+        "/auth/tokenResponse must have required property 'refreshToken'",
+      ]);
+    });
+
+    it('rejects pointers that are not JSON Pointers', () => {
+      const auth = exchange({ tokenResponse: { accessToken: 'response.data.accessToken' } });
+      assert.strictEqual(validateManifest(withAuth({ auth })).valid, false);
+    });
+
+    it('rejects placeholders that are not credentials', () => {
+      const auth = exchange({
+        tokenRequest: { body: { user: '{{user}}', key: '{{apiKey}}' } },
+        refresh: { url: 'https://auth.example.com/r', body: { token: '{{user}}' } },
+      });
+      assert.deepStrictEqual(validateManifest(withAuth({ auth })).errors, [
+        '/auth/tokenRequest/body uses {{apiKey}}, which is not a credential',
+        '/auth/refresh/body uses {{user}}; only {{refreshToken}} is allowed',
+      ]);
+    });
+
+    it('requires a tokenRequest for token-exchange', () => {
+      const auth = exchange();
+      delete auth.tokenRequest;
+      delete auth.tokenResponse;
+      delete auth.refresh;
+      assert.deepStrictEqual(validateManifest(withAuth({ auth })).errors, [
+        "/auth must have required property 'tokenRequest'",
+      ]);
+    });
+
+    it('requires credentials used in tokenRequest to be required', () => {
+      const auth = exchange({
+        credentials: [{ name: 'user', required: true }, { name: 'secret' }],
+      });
+      assert.deepStrictEqual(validateManifest(withAuth({ auth })).errors, [
+        '/auth/tokenRequest/body uses {{secret}}, so credential "secret" must be required',
+      ]);
+    });
+
+    it('requires the refresh url host to be an egress host', () => {
+      const auth = exchange({
+        refresh: { url: 'https://other.example.org/refresh', body: { t: '{{refreshToken}}' } },
+      });
+      assert.deepStrictEqual(validateManifest(withAuth({ auth })).errors, [
+        '/auth/refresh/url host is not in egressHosts',
+      ]);
+    });
   });
 });

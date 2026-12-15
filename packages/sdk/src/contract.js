@@ -42,7 +42,7 @@ export const HOST_MESSAGE_TYPES = Object.freeze(['egress', 'upload', 'log']);
 
 export const REQUIRED_METHODS = Object.freeze(['languages', 'submit', 'status', 'fetch']);
 
-export const OPTIONAL_METHODS = Object.freeze(['reconcile', 'cancel']);
+export const OPTIONAL_METHODS = Object.freeze(['reconcile', 'cancel', 'choices']);
 
 export const LIMITS = Object.freeze({
   stateBytes: 64 * 1024,
@@ -60,6 +60,14 @@ export const LIMITS = Object.freeze({
  *   only, never content or secrets.
  * @typedef {Record<string, unknown>} Options Site options, validated against the manifest's
  *   `options` schema.
+ */
+
+/**
+ * @typedef {object} Site The Experience Workspace site that makes the call. The host sets it
+ *   on every method input. Connectors read it, for example to keep vendor file names unique
+ *   when sites share a vendor project. It is never a secret.
+ * @property {string} org
+ * @property {string} site
  */
 
 /**
@@ -107,6 +115,7 @@ export const LIMITS = Object.freeze({
 
 /**
  * @typedef {object} SubmitInput
+ * @property {Site} site
  * @property {Options} options
  * @property {Record<string, unknown>} [submitOptions]
  * @property {Record<string, { path: string, contentType: string, body: string }>} [context]
@@ -116,7 +125,41 @@ export const LIMITS = Object.freeze({
  * @property {string[]} targets
  * @property {string} [dueDate] ISO 8601 date.
  * @property {string} submissionKey Passed to the vendor so `reconcile` can find the job.
+ */
+
+/**
+ * @typedef {object} ReconcileInput The host calls `reconcile` when it can't tell whether a
+ *   `submit` reached the vendor, with the inputs of that submit minus the content.
+ * @property {Site} site
+ * @property {Options} options
+ * @property {Record<string, unknown>} [submitOptions]
+ * @property {string} submissionKey
+ * @property {{ id: string, path: string }[]} items
+ * @property {string[]} targets
+ */
+
+/**
+ * @typedef {object} ReconcileResult Return the full `state` only when every item reached the
+ *   vendor. Otherwise clean up the partial job and return `notFound`, so the host submits again.
  * @property {State} [state]
+ * @property {true} [notFound]
+ */
+
+/**
+ * @typedef {object} ChoicesInput
+ * @property {Site} site
+ * @property {Options} options The site options entered so far. They may be incomplete.
+ * @property {Record<string, unknown>} [submitOptions] The submit options entered so far.
+ * @property {'site'|'submit'} scope `site` for an `options` field, `submit` for a
+ *   `submitOptions` field.
+ * @property {string} field A field marked `x-choices: true`.
+ */
+
+/**
+ * @typedef {object} ChoicesResult
+ * @property {{ value: string, label: string }[]} items
+ * @property {boolean} [incomplete] Set when the list was cut short, so the UI still accepts
+ *   a typed value.
  */
 
 /**
@@ -194,15 +237,17 @@ export const LIMITS = Object.freeze({
 /**
  * @typedef {object} Connector Each method also gets the {@link Host} as its second argument,
  *   for example `submit(input, host)`.
- * @property {(input: { options: Options }) => Promise<LanguagesResult|ErrorResult>} languages
+ * @property {(input: { site: Site, options: Options })
+ *   => Promise<LanguagesResult|ErrorResult>} languages
  * @property {(input: SubmitInput) => Promise<SubmitResult|ErrorResult>} submit
- * @property {(input: { options: Options, submissionKey: string })
- *   => Promise<{ state: State }|{ notFound: true }|ErrorResult>} [reconcile]
- * @property {(input: { options: Options, state: State })
+ * @property {(input: ReconcileInput) => Promise<ReconcileResult|ErrorResult>} [reconcile]
+ * @property {(input: { site: Site, options: Options, state: State })
  *   => Promise<StatusResult|ErrorResult>} status
- * @property {(input: { options: Options, state: State, lang: string, ids: string[] })
- *   => Promise<FetchResult|ErrorResult>} fetch
+ * @property {(input: { site: Site, options: Options, state: State, lang: string,
+ *   ids: string[] }) => Promise<FetchResult|ErrorResult>} fetch
  *   Must be repeatable until the vendor job closes.
- * @property {(input: { options: Options, state: State, lang?: string })
+ * @property {(input: { site: Site, options: Options, state: State, lang?: string })
  *   => Promise<{ state: State }|ErrorResult>} [cancel]
+ * @property {(input: ChoicesInput) => Promise<ChoicesResult|ErrorResult>} [choices]
+ *   Required when an option field has `x-choices: true`.
  */

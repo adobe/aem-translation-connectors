@@ -15,10 +15,10 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { BUNDLE_FILE, LIMITS } from '../contract.js';
 import { isErrorResult } from '../errors.js';
-import { validateManifest } from '../manifest.js';
+import { choiceFields, validateManifest } from '../manifest.js';
 import {
-  checkCancel, checkErrorResult, checkFetch, checkLanguages, checkModule, checkReconcile,
-  checkStatus, checkSubmit,
+  checkCancel, checkChoices, checkErrorResult, checkFetch, checkLanguages, checkModule,
+  checkReconcile, checkStatus, checkSubmit,
 } from './checks.js';
 import { createFakeHost, loadInteractions } from './fake-host.js';
 import { scanFile } from './static-scan.js';
@@ -39,6 +39,8 @@ function withTimeout(promise, ms, label) {
 
 const roundTrip = (value) => JSON.parse(JSON.stringify(value));
 
+export const DEFAULT_SITE = Object.freeze({ org: 'example-org', site: 'example-site' });
+
 /**
  * Registers the suite for a loaded connector. `conformance` wraps it.
  *
@@ -48,9 +50,12 @@ const roundTrip = (value) => JSON.parse(JSON.stringify(value));
  * @param {string|URL} [opts.entry] The file to scan for banned globals.
  * @param {boolean} [opts.allowImports] Set when `entry` is unbundled source.
  * @param {object} [opts.options] Site options for every call.
+ * @param {{ org: string, site: string }} [opts.site] The site for every call.
  * @param {object} opts.scenarios Inputs and recorded interactions for each method:
  *   `languages`, `submit`, `status`, `fetch`, and `cancel` and `reconcile` when the
- *   connector has them. `errors` is a list of `{ name, method, input?, interactions, code }`.
+ *   connector has them. `choices` is a list of `{ field, scope?, options?, submitOptions?,
+ *   interactions }`, with at least one entry per `x-choices` field. `errors` is a list of
+ *   `{ name, method, input?, interactions, code }`.
  * @param {number} [opts.timeoutMs] Time limit for each call. Defaults to the worker limit, 15 s.
  * @param {Function} [opts.describe]
  * @param {Function} [opts.it]
@@ -61,6 +66,7 @@ export function registerSuite({
   entry,
   allowImports = false,
   options = {},
+  site = DEFAULT_SITE,
   scenarios = {},
   timeoutMs = LIMITS.workerTimeoutMs,
   describe = globalThis.describe,
@@ -79,7 +85,7 @@ export function registerSuite({
       },
     };
     const result = await withTimeout(
-      connector[method]({ options, ...structuredClone(input) }, host),
+      connector[method]({ site: structuredClone(site), options, ...structuredClone(input) }, host),
       timeoutMs,
       method,
     );
@@ -133,6 +139,7 @@ export function registerSuite({
         assertNone([...errors, ...checkSubmit(result, s.input)]);
         flow.items = s.input.items;
         flow.targets = s.input.targets;
+        flow.submitOptions = s.input.submitOptions;
         flow.state = roundTrip(result.state);
       });
 
@@ -173,12 +180,43 @@ export function registerSuite({
       if (typeof connector.reconcile === 'function') {
         it('reconcile', async () => {
           const s = scenario('reconcile');
-          const input = { submissionKey: s.submissionKey ?? scenarios.submit?.input.submissionKey };
+          const submitted = scenarios.submit?.input ?? {};
+          const input = {
+            submissionKey: s.submissionKey ?? submitted.submissionKey,
+            items: (submitted.items ?? []).map(({ id, path }) => ({ id, path })),
+            targets: submitted.targets,
+            ...(submitted.submitOptions ? { submitOptions: submitted.submitOptions } : {}),
+          };
           const { result, errors } = await call('reconcile', input, s);
           assertNone([...errors, ...checkReconcile(result)]);
         });
       }
     });
+
+    const fields = choiceFields(manifest);
+    if (fields.length) {
+      describe('choices', () => {
+        it('has a scenario for each x-choices field', () => {
+          const covered = (scenarios.choices ?? []).map((c) => `${c.scope ?? 'site'}:${c.field}`);
+          assertNone(fields
+            .filter(({ scope, field }) => !covered.includes(`${scope}:${field}`))
+            .map(({ scope, field }) => `scenario "choices" is missing ${scope} field ${field}`));
+        });
+
+        (scenarios.choices ?? []).forEach((s) => {
+          it(`${s.scope ?? 'site'} ${s.field}`, async () => {
+            const input = {
+              scope: s.scope ?? 'site',
+              field: s.field,
+              ...(s.options ? { options: s.options } : {}),
+              ...(s.submitOptions ? { submitOptions: s.submitOptions } : {}),
+            };
+            const { result, errors } = await call('choices', input, s);
+            assertNone([...errors, ...checkChoices(result)]);
+          });
+        });
+      });
+    }
 
     describe('errors', () => {
       (scenarios.errors ?? []).forEach((s) => {
@@ -219,10 +257,13 @@ async function withFixture(scenario, fixtures) {
  * @param {object} opts
  * @param {string|URL} opts.dir The connector folder.
  * @param {object} [opts.options] Site options for every call.
+ * @param {{ org: string, site: string }} [opts.site] The site for every call. Defaults to
+ *   `example-org` and `example-site`.
  * @param {object} opts.scenarios One entry per method: `languages`, `submit`, `status`,
  *   `fetch`, and `cancel` and `reconcile` when the connector has them. An entry is a fixture
  *   name, or `{ fixture, ...inputs }`: `submit` needs `input`, `fetch` and `cancel` take
- *   `lang`. `errors` is a list of `{ method, fixture, code, input?, name? }`.
+ *   `lang`. `choices` is a list of `{ field, fixture, scope?, options?, submitOptions? }`.
+ *   `errors` is a list of `{ method, fixture, code, input?, name? }`.
  * @param {number} [opts.timeoutMs] Time limit for each call. Defaults to the worker limit, 15 s.
  * @param {Function} [opts.describe]
  * @param {Function} [opts.it]
@@ -234,10 +275,11 @@ export async function conformance({ dir, scenarios = {}, ...rest }) {
   const manifest = JSON.parse(await readFile(new URL('connector.json', dist), 'utf-8'));
   const entry = new URL(BUNDLE_FILE, dist);
   const { default: connector } = await import(entry.href);
-  const { errors = [], ...methods } = scenarios;
+  const { errors = [], choices = [], ...methods } = scenarios;
   const loaded = Object.fromEntries(await Promise.all(Object.entries(methods)
     .map(async ([name, s]) => [name, await withFixture(s, fixtures)])));
   loaded.errors = await Promise.all(errors.map((s) => withFixture(s, fixtures)));
+  loaded.choices = await Promise.all(choices.map((s) => withFixture(s, fixtures)));
   registerSuite({
     ...rest, connector, manifest, entry, scenarios: loaded,
   });

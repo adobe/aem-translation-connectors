@@ -1,0 +1,43 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/jobs-api/v3/projects/proj1/jobs?jobName=sub-123&translationJobStatus=DRAFT&translationJobStatus=AWAITING_AUTHORIZATION&translationJobStatus=IN_PROGRESS&translationJobStatus=COMPLETED&offset=0&limit=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\":{\"code\":\"SUCCESS\",\"data\":{\"totalCount\":1,\"items\":[{\"translationJobUid\":\"job-uid-1\",\"jobName\":\"Spring launch (sub-123)\",\"dueDate\":\"2026-12-31T00:00:00Z\",\"targetLocaleIds\":[\"de-DE\",\"es-ES\"],\"jobStatus\":\"AWAITING_AUTHORIZATION\",\"referenceNumber\":\"sub-123\"}]}}}"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/job-batches-api/v2/projects/proj1/batches?translationJobUid=job-uid-1&offset=0&limit=100"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\":{\"code\":\"SUCCESS\",\"data\":{\"items\":[{\"batchUid\":\"batch1\",\"status\":\"ADDING_FILES\",\"authorized\":true,\"translationJobUid\":\"job-uid-1\",\"projectId\":\"proj1\",\"hasError\":false}],\"totalCount\":1}}}"
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/job-batches-api/v2/projects/proj1/batches/batch1"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\":{\"code\":\"SUCCESS\",\"data\":{\"files\":[{\"targetLocales\":[{\"localeId\":\"de-DE\"},{\"localeId\":\"es-ES\"}],\"status\":\"UPLOADING\",\"errors\":\"{}\",\"fileUri\":\"/example-org/example-site/sub-123/fragments/nav.html\"},{\"targetLocales\":[{\"localeId\":\"de-DE\"},{\"localeId\":\"es-ES\"}],\"status\":\"UPLOADING\",\"errors\":\"{}\",\"fileUri\":\"/example-org/example-site/sub-123/docs/page.html\"}],\"status\":\"ADDING_FILES\",\"authorized\":true,\"generalErrors\":\"{}\",\"translationJobUid\":\"job-uid-1\",\"projectId\":\"proj1\"}}}"
+      }
+    }
+  ]
+}

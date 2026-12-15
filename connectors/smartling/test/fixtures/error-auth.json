@@ -1,0 +1,17 @@
+{
+  "interactions": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://api.smartling.com/accounts-api/v2/accounts/acct1/projects?offset=0&limit=500"
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": "{\"response\":{\"code\":\"AUTHENTICATION_ERROR\",\"errors\":[{\"key\":\"invalid_token\",\"message\":\"Token is missing.\"}]}}"
+      }
+    }
+  ]
+}

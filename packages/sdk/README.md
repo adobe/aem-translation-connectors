@@ -48,6 +48,40 @@ connectors/{id}/
   | `token-exchange`, `oauth-client-credentials`, `oauth-password` | `tokenUrl` (https), credentials |
   | `platform-credential`, `user-session` | no credentials |
 
+  A `token-exchange` vendor with its own sign-in request can describe it with three more fields. The gateway signs in, caches the token, refreshes it, and adds it as a bearer token:
+
+  ```json
+  "auth": {
+    "profile": "token-exchange",
+    "tokenUrl": "https://api.vendor.example.com/auth/authenticate",
+    "credentials": [{ "name": "userIdentifier", "required": true }, { "name": "userSecret", "required": true }],
+    "tokenRequest": { "body": { "userIdentifier": "{{userIdentifier}}", "userSecret": "{{userSecret}}" } },
+    "tokenResponse": {
+      "accessToken": "/response/data/accessToken",
+      "expiresIn": "/response/data/expiresIn",
+      "refreshToken": "/response/data/refreshToken"
+    },
+    "refresh": { "url": "https://api.vendor.example.com/auth/refresh", "body": { "refreshToken": "{{refreshToken}}" } }
+  }
+  ```
+
+  - `tokenRequest.body`: the JSON body POSTed to `tokenUrl`. Required for `token-exchange`. `{{name}}` stands for a declared credential, and that credential must be `required: true`.
+  - `tokenResponse`: JSON Pointers to the token, its lifetime in seconds, and the refresh token. Required with `tokenRequest`. Only `accessToken` is required.
+  - `refresh`: optional. The JSON body POSTed to `url` to get a new token. Its only placeholder is `{{refreshToken}}`. It needs `tokenRequest` and `tokenResponse.refreshToken`.
+  - The hosts of `tokenUrl` and `refresh.url` must be in `egressHosts`.
+
+  `buildTokenRequest`, `buildRefreshRequest`, and `readTokenResponse` apply these fields. The gateway can use them as they are.
+
+  How the gateway handles the token:
+
+  - It caches the token per org, config site, connector, and sealed credential.
+  - Without `expiresIn`, it doesn't keep the token after the current call.
+  - Parallel calls share one sign-in.
+  - When the vendor returns 401 for a cached token, the gateway drops the token, signs in again, and retries once.
+  - When `tokenUrl` rejects the credentials with a 4xx, the call fails with `vendor-sign-in-required`. Other sign-in failures give `auth-failed`.
+
+  The token always goes in an `Authorization: Bearer` header. A vendor that needs the token somewhere else, or that signs each request, needs a new profile.
+
 - Do not set `version`, `sdkContractVersion`, `integrity`, `options`, or `submitOptions`. The build sets them. `sdkContractVersion` is the contract version that the SDK implements. It changes only when the contract breaks, not with each SDK major.
 
 ### Options
@@ -65,6 +99,16 @@ export default {
 ```
 
 The build writes both schemas into `dist/connector.json` as plain JSON Schema. The schema files are not part of the connector bundle.
+
+#### Choices from the vendor
+
+Mark a field `'x-choices': true` when its values come from the vendor, such as a project or workflow list. The config UI calls the connector's `choices` method to fill a drop-down. `'x-depends-on': ['other']` names options that must be set first. The UI reloads the list when they change. A submit option can depend on a site option or on another submit option.
+
+```js
+workflowUid: { type: 'string', 'x-choices': true, 'x-depends-on': ['projectId'] },
+```
+
+A connector with an `x-choices` field must define `choices`. A connector without one must not.
 
 ### Module
 
@@ -98,12 +142,32 @@ export default { languages, submit, status, fetch, cancel, reconcile };
 
 Rules:
 
-- `languages`, `submit`, `status`, and `fetch` are required. `cancel` and `reconcile` are optional. Define `cancel` only when `capabilities.cancel` is `true`.
+- `languages`, `submit`, `status`, and `fetch` are required. `cancel`, `reconcile`, and `choices` are optional. Define `cancel` only when `capabilities.cancel` is `true`.
+- The host splits a submission into batches by `maxBatchItems` and `maxBatchBytes`, and calls `submit` once per batch. Each call stands alone: it gets no `state` and starts its own vendor job. Pick a `maxBatchItems` that one call can upload within 15 s.
 - All I/O goes through `host.message`: `egress` for vendor calls, `upload` for asset bytes, and `log`. Do not use `fetch`, timers, storage, or the DOM.
 - Return errors with `connectorError(code, message)`. Do not throw them. When `host.message` returns `{ error }`, return it as it is.
 - `state` holds vendor ids and cursors only. It is JSON, at most 64 KB, and never holds content or secrets. The host stores it and passes it to the next call.
 - Pass `submissionKey` to the vendor, so that `reconcile` can find the job after a crash.
+- Every input has `site: { org, site }`, the Experience Workspace site that makes the call. Use it to keep vendor names unique when several sites share one vendor account or project. It is not a secret, but don't use it in place of `options`.
 - Each call must finish in 15 s. Vendor work is async: submit, then poll with `status`.
+
+`reconcile` runs when the host can't tell whether a `submit` reached the vendor, for example after a timeout. It gets the same `site`, `options`, `submitOptions`, `submissionKey`, and `targets`, plus `items` as `{ id, path }` without content. Return `{ state }` only when every item reached the vendor. Then the host goes on as if `submit` had returned. Otherwise clean up the partial job and return `{ notFound: true }`, so the host submits again.
+
+`choices({ site, options, submitOptions, scope, field }, host)` returns `{ items: [{ value, label }], incomplete? }`. `scope` is `site` for an `options` field and `submit` for a `submitOptions` field. The options may be incomplete, because the author is still filling them in. Set `incomplete: true` when the list was cut short, so the UI still accepts a typed value. Return `not-found` for a field you don't serve.
+
+Some vendors take `multipart/form-data` uploads. `multipart(parts)` builds the body with a fixed boundary, so recorded fixtures stay stable. Contract v1 sends multipart bodies as base64, so the helper returns the body base64-encoded with `bodyEncoding: 'base64'`:
+
+```js
+import { multipart } from '@adobe/aem-translation-connector-sdk';
+
+const { body, bodyEncoding, contentType } = multipart([
+  { name: 'file', filename: 'page.html', contentType: 'text/html', value: item.html },
+  { name: 'fileType', value: 'html' },
+]);
+await host.message({ type: 'egress', method: 'POST', url, headers: { 'content-type': contentType }, body, bodyEncoding });
+```
+
+Repeat a name for array fields. Part values are text, sent as UTF-8. Field names and filenames can't hold line breaks. The fake host matches string bodies exactly, so most fixtures leave the upload body out and unit tests check it. To upload binary bytes, use the `upload` host message with signed URLs.
 
 The `Connector` JSDoc type in [`src/contract.js`](src/contract.js) has every input and result shape.
 
@@ -123,7 +187,7 @@ The build bundles `src/connector.js` into one self-contained ES module, `dist/co
 
 The fake host answers each `host.message` call from recorded interactions. Tests need no network and no credentials.
 
-Write the interactions from the vendor's API docs, or capture real responses from the vendor sandbox. Remove credentials, tokens, and customer content before you commit a fixture.
+Capture the interactions from the vendor sandbox, then trim them to the fields the connector reads. Remove credentials, tokens, account details, and customer content before you commit a fixture.
 
 ```js
 import { createFakeHost, loadInteractions } from '@adobe/aem-translation-connector-sdk/testing';
@@ -149,12 +213,17 @@ await conformance({
     submit: { fixture: 'submit', input: { title, items, targets, submissionKey } },
     status: 'status',
     fetch: { fixture: 'fetch', lang: 'de' },
+    choices: [{ scope: 'submit', field: 'campaign', fixture: 'choices-campaigns' }],
     errors: [{ method: 'languages', fixture: 'auth-failed', code: 'auth-failed' }],
   },
 });
 ```
 
+The `reconcile` scenario gets the `submissionKey`, `targets`, `submitOptions`, and item ids and paths from the `submit` scenario. Each `choices` entry can set its own `options` and `submitOptions`.
+
 Run `npm run build` before the tests. The sample's `test` script does this.
+
+Each call gets `site: { org: 'example-org', site: 'example-site' }`. Pass `site` to `conformance` to change it.
 
 The suite checks:
 
@@ -165,9 +234,26 @@ The suite checks:
 - No egress body goes over 10 MB.
 - Each recorded interaction is used.
 - Each error scenario returns the expected error code.
+- Each `x-choices` field has a `choices` scenario, and each result is a list of `{ value, label }`.
+
+Capture fixtures from the vendor sandbox. A fixture written from the vendor's spec proves only that the connector follows the spec, not that the live API behaves the same. Hand-write a fixture only for a response the sandbox can't produce, such as a rate limit. The suite fails on unused interactions, so methods that call in parallel need an interaction for every call, even in error fixtures.
+
+## Changes to the issue #1 contract
+
+Issue #1 defines the manifest, contract v1, and the host rules. The manifest shape follows #33, which replaced the field list in #1. This SDK adds to contract v1 or changes it in these places. Each addition is optional for connectors, so it doesn't need `contract: 2`.
+
+| Topic | Issue #1 | This SDK | Host or gateway work |
+|---|---|---|---|
+| `token-exchange` params | "Profile params", not defined | `tokenRequest`, `tokenResponse`, `refresh` | Gateway implements the mapping |
+| `site` input | Not an input | `site: { org, site }` on every method | Host sets it on every call |
+| Batches | `submit` gets the prior `state` | Each `submit` call is one vendor job, with no `state` | Host stores the `state` and `jobs` of each batch |
+| `reconcile` input | `submissionKey` and options | Adds `submitOptions`, `targets`, and `items` as `{ id, path }` | Host passes them |
+| `choices` | Not defined | Optional method, with `x-choices` and `x-depends-on` | Config UI calls it |
+
+Multipart bodies go out base64-encoded, as #1 says for binary bodies.
 
 ## Entry points
 
-- `@adobe/aem-translation-connector-sdk`: contract constants and types, error helpers, and the manifest schema and validator.
+- `@adobe/aem-translation-connector-sdk`: contract constants and types, error helpers, the manifest schema and validator, `multipart`, and the token-exchange helpers.
 - `@adobe/aem-translation-connector-sdk/testing`: `createFakeHost`, `HostPolicyError`, `loadInteractions`, and `conformance`.
 - `@adobe/aem-translation-connector-sdk/build`: `buildConnector()`, the API behind `aem-connector-build`.
