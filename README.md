@@ -8,7 +8,8 @@ Each connector is a single ES module that implements the connector contract. The
 
 - `packages/sdk`: the contract, the connector build, a fake host for tests, and the conformance suite. See its [README](packages/sdk/README.md) to write a connector.
 - `connectors/{id}`: one folder per connector. [`connectors/sample`](connectors/sample) is the example to copy.
-- `docs`: the [connector guide](docs/connector-guide.md) for adding a connector, review rules, and versioning.
+- `.agents/skills/build-translation-connector`: the [skill](.agents/skills/build-translation-connector/SKILL.md) for building a connector, with the structure, review and versioning rules.
+- `docs`: the guide to [migrate a connector from da-nx](docs/migrating-connectors.md).
 
 ## Development
 

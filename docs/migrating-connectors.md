@@ -1,6 +1,8 @@
 # Migrate a connector from da-nx
 
-How to move a vendor connector from da-nx (`nx/blocks/loc/connectors/<id>`) to this repo. Smartling was moved first. Use `connectors/smartling` as the worked example. The [SDK README](../packages/sdk/README.md) lists where the SDK differs from issue #1.
+How to move a vendor connector from da-nx (`nx/blocks/loc/connectors/<id>`) to this repo. This is a short-term guide. Once every connector has moved, delete it.
+
+Build the connector with the [build-translation-connector skill](../.agents/skills/build-translation-connector/SKILL.md). It covers the structure, tests, live checks and the PR. This page adds only what's specific to porting from da-nx. Smartling was moved first: use `connectors/smartling` as the worked example. The [SDK README](../packages/sdk/README.md#changes-to-the-issue-1-contract) lists where the SDK differs from issue #1.
 
 ## Steps
 
@@ -9,13 +11,9 @@ How to move a vendor connector from da-nx (`nx/blocks/loc/connectors/<id>`) to t
    - how it signs in
    - what it keeps between calls
    - any browser API it uses (DOM, `FormData`, `Blob`, timers, storage)
-2. Find the vendor's API spec. Confirm each endpoint, field, and enum value from the spec, not from the legacy code.
-3. Follow [Add a connector](connector-guide.md#add-a-connector) to create `connectors/<id>`.
-4. Map the legacy code to the contract with the table below.
-5. Write fixtures by hand from the spec, or capture them from the vendor sandbox. Add unit tests for logic the fixtures don't reach, such as batching, cancel, and error paths.
-6. Write `connectors/<id>/README.md`: auth, options, how each method works, and a `state` example.
-7. Record each vendor-specific choice in the connector README, like the Smartling mapping in [connectors/smartling](../connectors/smartling/README.md). Open an issue for each new host or gateway question.
-8. Run `npm run lint` and `npm test` from the repo root.
+2. Use these notes as input to the skill's intake and operation map. Confirm each endpoint, field and enum value from the vendor's API spec and live calls, not from the legacy code. The legacy code may rely on behavior that's wrong or out of date.
+3. Map the legacy code to the contract with the table below.
+4. Build the connector with the skill. Open an issue for each new host or gateway question.
 
 ## Map legacy patterns to the contract
 
@@ -31,7 +29,7 @@ How to move a vendor connector from da-nx (`nx/blocks/loc/connectors/<id>`) to t
 | One upload loop for every page | The host batches by `maxBatchItems` and `maxBatchBytes`. Each `submit` call is one batch and starts its own vendor job. |
 | Thrown errors and alerts | Return `connectorError(code, message)`. Pass host errors, such as `timeout`, through unchanged. |
 | `DOMParser` and `document` | Not allowed. Use string or pure-JS parsing. The SDK has no HTML parser. |
-| `Buffer`, `atob`, `btoa` | Not available. The SDK has no base64 helper. |
+| `Buffer`, `atob`, `btoa` | Not available, and the SDK has no general base64 helper. `multipart()` returns its body base64-encoded with `bodyEncoding: 'base64'`. |
 
 ## Per-connector notes
 
@@ -55,7 +53,7 @@ These gaps affect more than one connector. Update this list when one is closed.
 - No support for dependent languages, which the translation-connector-kit tests.
 - No error detail for a single item or language. Errors apply to the whole call.
 - No user OAuth (authorization code) profile.
-- No HTML parser, base64 helper, or unzip helper.
+- No HTML parser or unzip helper. No general base64 helper; only `multipart()` encodes base64.
 - `capabilities.formats` and `capabilities.kinds` overlap.
 - `browserTimeoutMs` is defined but not used.
 - The fake host doesn't match request headers, so tests can't check auth or content-type headers.

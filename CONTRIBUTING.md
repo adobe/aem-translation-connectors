@@ -39,4 +39,4 @@ The repo merges with squash. The PR title becomes the commit on `main`, so it mu
 
 ## Connector changes
 
-To add or change a connector, follow the [connector guide](docs/connector-guide.md). It covers the steps, the review rules, and the versioning rules.
+To add or change a connector, follow the [build-translation-connector skill](.agents/skills/build-translation-connector/SKILL.md). It covers the steps, the review rules, and the versioning rules. People and coding agents both use it.
