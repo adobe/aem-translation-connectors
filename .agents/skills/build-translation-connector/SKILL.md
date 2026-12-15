@@ -85,7 +85,7 @@ Wait for a go-ahead.
 
 1. Open an issue for the vendor in this repo. Link the vendor's API docs.
 2. Copy `connectors/sample` to `connectors/<id>`. The id is lowercase letters, digits and dashes.
-3. Name the package `@adobe/aem-translation-connector-<id>`. Its only dependency is `@adobe/aem-translation-connector-sdk`, as a dev dependency. Match its fields, scripts and mocha settings to `connectors/smartling/package.json`, and remove `private`. Copy `connectors/smartling/.releaserc.cjs`.
+3. Name the package `@adobe/aem-translation-connector-<id>`. Its only dependency is `@adobe/aem-translation-connector-sdk`, as a dev dependency. Match its fields, scripts and mocha settings to `connectors/smartling/package.json`, and remove `private`. Keep the `.releaserc.cjs` from the sample.
 4. Add the connector to `expected` in `test/release-config.test.js`.
 
 ### 6. Write the connector

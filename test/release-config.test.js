@@ -37,8 +37,6 @@ const expected = {
   'connectors/sample': null,
 };
 
-const released = Object.keys(expected).filter((workspace) => expected[workspace]);
-
 const env = {
   PATH: process.env.PATH,
   GIT_AUTHOR_NAME: 'test',
@@ -84,7 +82,7 @@ describe('release configuration', () => {
     commitFile(repo, 'connectors/sample/src/breaking.js', 'feat!: sample change');
     commitFile(repo, 'README.md', 'docs: readme');
 
-    for (const workspace of released) {
+    for (const workspace of workspaces) {
       const stdout = execFileSync(process.execPath, [probe], {
         cwd: path.join(repo, workspace), env, encoding: 'utf8',
       });
@@ -101,6 +99,20 @@ describe('release configuration', () => {
   Object.entries(expected).forEach(([workspace, expectation]) => {
     describe(workspace, () => {
       const pkg = readJson(path.join(root, workspace, 'package.json'));
+
+      it('has a package-local release config', () => {
+        assert.ok(existsSync(path.join(root, workspace, '.releaserc.cjs')));
+      });
+
+      it('uses the package name in its tags', () => {
+        assert.equal(results[workspace].tagFormat, `${pkg.name}-v\${version}`);
+      });
+
+      it('reports failures through the GitHub plugin', () => {
+        const { failError } = results[workspace];
+        assert.ok(failError, 'fail step should report an error without a token');
+        assert.ok(failError.every((e) => /^(EGHNOTOKEN|ENOGHTOKEN)/.test(e)), failError.join('\n'));
+      });
 
       if (!expectation) {
         it('is private and has no release script', () => {
@@ -124,22 +136,8 @@ describe('release configuration', () => {
         });
       }
 
-      it('has a package-local release config', () => {
-        assert.ok(existsSync(path.join(root, workspace, '.releaserc.cjs')));
-      });
-
-      it('uses the package name in its tags', () => {
-        assert.equal(results[workspace].tagFormat, `${pkg.name}-v\${version}`);
-      });
-
       it('releases only for its own commits', () => {
         assert.equal(results[workspace].releaseType, expectation.releaseType);
-      });
-
-      it('reports failures through the GitHub plugin', () => {
-        const { failError } = results[workspace];
-        assert.ok(failError, 'fail step should report an error without a token');
-        assert.ok(failError.every((e) => /^(EGHNOTOKEN|ENOGHTOKEN)/.test(e)), failError.join('\n'));
       });
     });
   });

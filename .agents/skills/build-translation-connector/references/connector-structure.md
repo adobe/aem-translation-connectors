@@ -10,7 +10,7 @@ The contract itself (manifest fields, method inputs and results, statuses, error
 connectors/<id>/
   connector.json            manifest
   package.json              @adobe/aem-translation-connector-<id>; SDK as its only dev dependency
-  .releaserc.cjs            release config, copied from connectors/smartling
+  .releaserc.cjs            release config, copied from connectors/sample
   src/connector.js          the connector module
   src/options.js            site options schema
   src/submit-options.js     submit options schema (only if there are submit options)
