@@ -159,6 +159,10 @@ describe('dev gateway', () => {
       assert.strictEqual(parseEnvelope(envelope({ deadlineMs: 500 })).deadlineMs, 500);
       assert.strictEqual(parseEnvelope(envelope()).deadlineMs, 30_000);
     });
+
+    it('rounds a fractional deadline up to whole ms', () => {
+      assert.strictEqual(parseEnvelope(envelope({ deadlineMs: 0.5 })).deadlineMs, 1);
+    });
   });
 
   describe('egress', () => {

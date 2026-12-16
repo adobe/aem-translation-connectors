@@ -55,6 +55,7 @@ export async function startDevGateway({
   dir, port = 8787, log, fetch = globalThis.fetch, debounceMs = 100,
 }) {
   let current;
+  let hosts = [];
 
   async function build() {
     const { manifest, bundle } = await buildConnector({ dir });
@@ -108,9 +109,6 @@ export async function startDevGateway({
     }
   }
 
-  watchPath(join(dir, 'src'), { recursive: true }, () => true);
-  watchPath(dir, {}, (filename) => filename === 'connector.json');
-
   const egress = createEgress({ fetch, getManifest: () => current.manifest, log });
 
   const files = {
@@ -119,6 +117,10 @@ export async function startDevGateway({
   };
 
   async function handle(req, res) {
+    if (!hosts.includes(req.headers.host)) {
+      sendJson(res, 403, {}, { error: 'host-denied', message: 'the Host header is not the dev gateway address' });
+      return;
+    }
     const { origin } = req.headers;
     if (origin !== undefined && !isAllowedOrigin(origin)) {
       sendJson(res, 403, {}, { error: 'origin-denied', message: `origin ${origin} is not allowed` });
@@ -170,6 +172,10 @@ export async function startDevGateway({
     server.once('error', reject);
     server.listen(port, HOST, resolve);
   });
+
+  hosts = [`${HOST}:${server.address().port}`, `localhost:${server.address().port}`];
+  watchPath(join(dir, 'src'), { recursive: true }, () => true);
+  watchPath(dir, {}, (filename) => filename === 'connector.json');
 
   return {
     url: `http://${HOST}:${server.address().port}`,

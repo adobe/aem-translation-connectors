@@ -14,6 +14,7 @@ import assert from 'node:assert';
 import {
   mkdir, mkdtemp, rm, writeFile,
 } from 'node:fs/promises';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -52,6 +53,16 @@ async function until(check, end = Date.now() + 5000) {
   }
   await sleep(20);
   await until(check, end);
+}
+
+function statusWithHost(host, url) {
+  return new Promise((resolve, reject) => {
+    const target = new URL('/connector/connector.json', url);
+    request(target, { headers: { host } }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    }).on('error', reject).end();
+  });
 }
 
 describe('dev gateway server', () => {
@@ -224,5 +235,26 @@ describe('dev gateway server', () => {
   it('accepts requests without an Origin', async () => {
     await start();
     assert.strictEqual((await get('/connector/connector.json', null)).status, 200);
+    const { port } = new URL(gateway.url);
+    assert.strictEqual(await statusWithHost(`localhost:${port}`, gateway.url), 200);
+  });
+
+  it('rejects a Host that is not the loopback address', async () => {
+    await start();
+    const { port } = new URL(gateway.url);
+    assert.strictEqual(await statusWithHost(`attacker.example:${port}`, gateway.url), 403);
+    assert.strictEqual(await statusWithHost('127.0.0.1:1', gateway.url), 403);
+  });
+
+  it('stops watching when the port is taken', async () => {
+    const first = await start();
+    const { port } = new URL(first.url);
+    const second = [];
+    await assert.rejects(startDevGateway({
+      dir, port: Number(port), debounceMs: 10, log: (line) => second.push(line),
+    }), /EADDRINUSE/);
+    await change('src/connector.js', source('four'), () => logs.some((line) => line.startsWith('rebuilt')));
+    await sleep(100);
+    assert.deepStrictEqual(second, []);
   });
 });

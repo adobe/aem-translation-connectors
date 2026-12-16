@@ -186,7 +186,7 @@ export function parseEnvelope(envelope) {
     headers,
     body: bytes,
     credentials,
-    deadlineMs: Math.min(deadlineMs ?? MAX_DEADLINE_MS, MAX_DEADLINE_MS),
+    deadlineMs: Math.min(Math.ceil(deadlineMs ?? MAX_DEADLINE_MS), MAX_DEADLINE_MS),
   };
 }
 

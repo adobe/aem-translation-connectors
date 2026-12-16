@@ -278,6 +278,7 @@ The tester loads the connector from the base URL `http://127.0.0.1:8787/connecto
 |---|---|---|
 | `invalid-request` | 400 | The body is not valid, or the auth profile is not supported |
 | `origin-denied` | 403 | The `Origin` is not in the allow list |
+| `host-denied` | 403 | The `Host` is not the dev gateway address |
 | `connector-not-allowed` | 403 | `connector.id` is not the served connector |
 | `egress-denied` | 403 | The URL breaks the egress policy |
 | `secret-missing` | 409 | A credential the manifest needs is not set |
@@ -290,7 +291,7 @@ The dev gateway supports the `api-key-header`, `bearer-static`, `basic`, and `to
 
 ### Security model
 
-- It binds `127.0.0.1` only.
+- It binds `127.0.0.1` only. It accepts only the `Host` values `127.0.0.1:<port>` and `localhost:<port>`. Others get 403 `host-denied`, which blocks DNS rebinding.
 - It accepts browser requests only from `https://da.live`, `https://*.da.live`, `https://*.aem.page`, `https://*.aem.live`, and `http://localhost:*`. Other origins get 403. Requests without an `Origin`, such as `curl`, are accepted.
 - It sends https requests only, to hosts in `egressHosts`. It denies IP literals, ports, single-label names, and reserved names such as `localhost`, `.local`, and `.internal`.
 - It does not follow redirects. It returns the 3xx to the connector.
