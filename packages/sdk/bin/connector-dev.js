@@ -11,6 +11,7 @@
  * governing permissions and limitations under the License.
  */
 
+import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DEFAULT_PORT, startDevServer } from '../src/dev/server.js';
 
@@ -19,14 +20,17 @@ const write = (line) => process.stdout.write(`${line}\n`);
 try {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { port: { type: 'string', default: String(DEFAULT_PORT) } },
+    options: {
+      port: { type: 'string', default: String(DEFAULT_PORT) },
+      root: { type: 'string', default: '.' },
+    },
   });
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error(`--port must be a port number, got ${values.port}`);
   }
   const server = await startDevServer({
-    root: process.cwd(), ids: positionals, port, log: write,
+    root: resolve(values.root), ids: positionals, port, log: write,
   });
   write(`serving connectors at ${server.url}/<id>/`);
   write('connectors.dev.json for da-msm:');

@@ -183,14 +183,14 @@ The build bundles `src/connector.js` into one self-contained ES module, `dist/co
 
 To run a connector through the real translation gateway before it is on npm, serve its build to a local [da-msm](https://github.com/da-sites/da-msm) gateway:
 
-1. In this repo, run `npm run dev`. It builds every connector under `connectors/`, serves each build at `http://127.0.0.1:7431/<id>/`, and prints a `connectors.dev.json`. It rebuilds a connector when its `src/` or `connector.json` changes. A failed build logs the error and keeps serving the last good build.
+1. In this repo, run `npm run dev -w packages/sdk` from the root, or `npm run dev` in `packages/sdk`. It builds every connector under `connectors/`, serves each build at `http://127.0.0.1:7431/<id>/`, and prints a `connectors.dev.json`. It rebuilds a connector when its `src/` or `connector.json` changes. A failed build logs the error and keeps serving the last good build.
 2. In da-msm, paste the output into `connectors.dev.json`, and run `npm run dev`. The gateway runs at `http://localhost:8787` and loads `${url}connector.json` on every call.
 3. Open the translation tester app on da.live, set the gateway to `http://localhost:8787/gateway`, and run the test. The app loads `${url}connector.js`.
 
 ```bash
-npm run dev                      # every connector
-npm run dev -- smartling         # only these ids
-npm run dev -- --port 7500       # another port
+npm run dev -w packages/sdk                  # every connector
+npm run dev -w packages/sdk -- smartling     # only these ids
+npm run dev -w packages/sdk -- --port 7500   # another port
 ```
 
 The printed file looks like this:

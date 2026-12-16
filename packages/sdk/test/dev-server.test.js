@@ -272,7 +272,7 @@ describe('connector-dev bin', () => {
   });
 
   it('prints a connectors.dev.json for the requested ids', async () => {
-    const child = spawn(process.execPath, [BIN, '--port', '0', 'alpha'], { cwd: root });
+    const child = spawn(process.execPath, [BIN, '--root', root, '--port', '0', 'alpha'], { cwd: tmpdir() });
     const exited = new Promise((resolve) => {
       child.once('exit', resolve);
     });

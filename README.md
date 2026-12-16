@@ -20,7 +20,7 @@ npm run build
 npm test
 ```
 
-`npm run dev` builds the connectors on change and serves them to a local translation gateway. See [Local development with the gateway](packages/sdk/README.md#local-development-with-the-gateway).
+`npm run dev -w packages/sdk` builds the connectors on change and serves them to a local translation gateway. See [Local development with the gateway](packages/sdk/README.md#local-development-with-the-gateway).
 
 ## Contributing
 
