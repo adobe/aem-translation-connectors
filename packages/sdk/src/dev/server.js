@@ -14,7 +14,8 @@ import {
   access, readdir, readFile, watch,
 } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
+import { BUNDLE_FILE } from '../contract.js';
 import { buildConnector } from '../build/index.js';
 
 export const HOST = '127.0.0.1';
@@ -22,8 +23,8 @@ export const HOST = '127.0.0.1';
 export const DEFAULT_PORT = 7431;
 
 const TYPES = {
-  '.js': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
+  [BUNDLE_FILE]: 'text/javascript; charset=utf-8',
+  'connector.json': 'application/json; charset=utf-8',
 };
 
 async function isConnector(dir) {
@@ -56,28 +57,11 @@ export async function listConnectors(root, ids = []) {
   return new Map(selected.map((id) => [id, join(base, id)]));
 }
 
-function filePath(dirs, pathname) {
-  const [, id, ...rest] = pathname.split('/');
-  if (!dirs.has(id) || !rest.length) {
-    return undefined;
-  }
-  let parts;
-  try {
-    parts = rest.map(decodeURIComponent);
-  } catch {
-    return undefined;
-  }
-  const bad = parts.some((part) => !part || part.startsWith('.') || /[\\/\0]/.test(part));
-  if (bad || !Object.hasOwn(TYPES, extname(parts.at(-1)))) {
-    return undefined;
-  }
-  return join(dirs.get(id), 'dist', ...parts);
-}
-
 /**
- * Builds connectors, serves each `connectors/<id>/dist` at `http://127.0.0.1:<port>/<id>/`,
- * and rebuilds a connector when its `src/` or `connector.json` changes. A failed build
- * keeps the last good build in `dist/`.
+ * Builds connectors, serves each connector's built `connector.js` and `connector.json` at
+ * `http://127.0.0.1:<port>/<id>/`, and rebuilds a connector when its `src/` or
+ * `connector.json` changes. The files are served from memory, so a failed build keeps
+ * serving the last good build.
  * @param {object} opts
  * @param {string} opts.root The repo root.
  * @param {string[]} [opts.ids] Only these connector ids.
@@ -91,12 +75,14 @@ export async function startDevServer({
 }) {
   const dirs = await listConnectors(root, ids);
   const built = new Map();
-  let url;
 
   async function build(id) {
     try {
       const { manifest } = await buildConnector({ dir: dirs.get(id) });
-      built.set(id, manifest);
+      const dist = join(dirs.get(id), 'dist');
+      const files = Object.fromEntries(await Promise.all(Object.keys(TYPES)
+        .map(async (name) => [name, await readFile(join(dist, name))])));
+      built.set(id, { manifest, files });
       log(`built ${id}@${manifest.version} (${manifest.integrity})`);
     } catch (e) {
       log(`build of ${id} failed, still serving the last good build:\n${e.message}`);
@@ -133,7 +119,7 @@ export async function startDevServer({
     }
   }
 
-  async function handle(req, res) {
+  function handle(req, res) {
     const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
@@ -145,38 +131,25 @@ export async function startDevServer({
       res.end();
       return;
     }
-    const { pathname } = new URL(req.url, url);
-    const path = ['GET', 'HEAD'].includes(req.method) ? filePath(dirs, pathname) : undefined;
-    let body;
-    try {
-      body = path && await readFile(path);
-    } catch (e) {
-      if (!['ENOENT', 'EISDIR', 'ENOTDIR'].includes(e.code)) {
-        throw e;
-      }
-    }
+    const [, id, name, ...rest] = req.url.split('?')[0].split('/');
+    const body = ['GET', 'HEAD'].includes(req.method) && !rest.length && Object.hasOwn(TYPES, name)
+      ? built.get(id)?.files[name] : undefined;
     if (!body) {
       res.writeHead(404, { ...headers, 'content-type': 'text/plain; charset=utf-8' });
       res.end('not found\n');
       return;
     }
-    res.writeHead(200, { ...headers, 'content-type': TYPES[extname(path)] });
+    res.writeHead(200, { ...headers, 'content-type': TYPES[name] });
     res.end(req.method === 'HEAD' ? undefined : body);
   }
 
-  const server = createServer((req, res) => {
-    handle(req, res).catch((e) => {
-      log(`cannot serve ${req.url}: ${e.message}`);
-      res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' });
-      res.end('internal error\n');
-    });
-  });
+  const server = createServer(handle);
 
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, HOST, resolve);
   });
-  url = `http://${HOST}:${server.address().port}`;
+  const url = `http://${HOST}:${server.address().port}`;
 
   dirs.forEach((dir, id) => {
     watchPath(id, join(dir, 'src'), { recursive: true }, () => true);
@@ -187,7 +160,7 @@ export async function startDevServer({
     url,
     config: () => Object.fromEntries([...built]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([id, { version }]) => [id, { version, url: `${url}/${id}/` }])),
+      .map(([id, { manifest: { version } }]) => [id, { version, url: `${url}/${id}/` }])),
     close: async () => {
       watching.abort();
       timers.forEach((timer) => clearTimeout(timer));

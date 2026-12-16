@@ -13,7 +13,7 @@
 import assert from 'node:assert';
 import { execFile, spawn } from 'node:child_process';
 import {
-  chmod, mkdir, mkdtemp, readFile, rm, writeFile,
+  mkdir, mkdtemp, readFile, rm, writeFile,
 } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -195,13 +195,12 @@ describe('startDevServer', () => {
   it('returns 404 outside the built files', async () => {
     await start();
     const dist = join(root, 'connectors', 'alpha', 'dist');
-    await mkdir(join(dist, 'folder.js'));
+    await writeFile(join(dist, 'extra.js'), '');
     await writeFile(join(dist, '.hidden.js'), '');
-    await writeFile(join(dist, 'notes.txt'), '');
     const paths = [
-      '/', '/alpha', '/alpha/', '/gamma/connector.js', '/alpha/notes.txt', '/alpha/.hidden.js',
-      '/alpha/missing.js', '/alpha/folder.js', '/alpha/connector.js/x.js', '/alpha//connector.js',
-      '/alpha/%2e%2e%2fpackage.json', '/alpha/..%5cpackage.json', '/alpha/%E0.js', '/alpha/a%00.js',
+      '/', '/alpha', '/alpha/', '/gamma/connector.js', '/alpha/extra.js', '/alpha/.hidden.js',
+      '/alpha/connector.js/x.js', '/alpha//connector.js', '/alpha/%63onnector.js',
+      '/alpha/%2e%2e%2fpackage.json', '/alpha/..%5cpackage.json', '/toString/connector.js', '/alpha/constructor',
     ];
     await Promise.all(paths.map(async (path) => {
       const res = await fetch(`${server.url}${path}`);
@@ -211,14 +210,15 @@ describe('startDevServer', () => {
     const post = await fetch(`${server.url}/alpha/connector.js`, { method: 'POST' });
     assert.strictEqual(post.status, 404);
     assert.strictEqual(await rawGet(server.url, '/alpha/../../package.json'), 404);
-    assert.strictEqual(await rawGet(server.url, '/alpha/dist/../../connector.json'), 404);
+    assert.strictEqual(await rawGet(server.url, '/alpha/../beta/../../connector.json'), 404);
+    assert.strictEqual(await rawGet(server.url, 'http://[bad/alpha/connector.js'), 404);
+    assert.strictEqual(await rawGet(server.url, '/alpha/connector.js?v=1'), 200);
   });
 
-  it('returns 500 when a file cannot be read', async () => {
+  it('serves the build from memory, not from dist', async () => {
     await start();
-    await chmod(join(root, 'connectors', 'alpha', 'dist', 'connector.js'), 0);
-    assert.strictEqual((await fetch(`${server.url}/alpha/connector.js`)).status, 500);
-    assert.ok(logs.some((line) => line.startsWith('cannot serve /alpha/connector.js')));
+    await writeFile(join(root, 'connectors', 'alpha', 'dist', 'connector.js'), 'tampered');
+    assert.match(await text('/alpha/connector.js'), /one/);
   });
 
   it('rebuilds when src or connector.json changes', async () => {
