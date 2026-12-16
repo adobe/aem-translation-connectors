@@ -49,8 +49,7 @@
     "esbuild": "0.28.2"
   },
   "bin": {
-    "aem-connector-build": "bin/build-connector.js",
-    "aem-connector-dev": "bin/connector-dev.js"
+    "aem-connector-build": "bin/build-connector.js"
   },
   "sideEffects": false,
   "main": "src/index.js"

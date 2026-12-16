@@ -204,7 +204,7 @@ The printed file looks like this:
 }
 ```
 
-The server binds `127.0.0.1`. It serves each connector's built `connector.js` and `connector.json` from memory, with `Access-Control-Allow-Origin: *` and `Cache-Control: no-store`. Any other path returns 404. A rebuild applies on the next gateway call. Restart the da-msm gateway after you change `connectors.dev.json`. The command is `aem-connector-dev` in the SDK. If npm can't find it, run `npm install` again.
+The server binds `127.0.0.1`. It serves each connector's built `connector.js` and `connector.json` from memory, with `Access-Control-Allow-Origin: *` and `Cache-Control: no-store`. Any other path returns 404. A rebuild applies on the next gateway call. Restart the da-msm gateway after you change `connectors.dev.json`.
 
 ## Test a connector
 

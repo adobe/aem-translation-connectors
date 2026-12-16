@@ -258,7 +258,7 @@ describe('startDevServer', () => {
   });
 });
 
-describe('aem-connector-dev', () => {
+describe('connector-dev bin', () => {
   let root;
 
   beforeEach(async () => {
