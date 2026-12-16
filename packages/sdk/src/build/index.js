@@ -14,7 +14,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   access, mkdir, readFile, rm, writeFile,
 } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { build } from 'esbuild';
@@ -156,6 +156,7 @@ export async function buildConnector({ dir }) {
 
   const result = await build({
     entryPoints: [join(dir, SOURCE_ENTRY)],
+    absWorkingDir: resolve(dir),
     bundle: true,
     format: 'esm',
     platform: 'neutral',
