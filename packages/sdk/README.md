@@ -185,7 +185,7 @@ To run a connector through the real translation gateway before it is on npm, ser
 
 1. In this repo, run `npm run dev -w packages/sdk` from the root, or `npm run dev` in `packages/sdk`. It builds every connector under `connectors/`, serves each build at `http://127.0.0.1:7431/<id>/`, and prints a `connectors.dev.json`. It rebuilds a connector when its `src/` or `connector.json` changes. A failed build logs the error and keeps serving the last good build.
 2. In da-msm, paste the output into `connectors.dev.json`, and run `npm run dev`. The gateway runs at `http://localhost:8787` and loads `${url}connector.json` on every call.
-3. Open the translation tester app on da.live, set the gateway to `http://localhost:8787/gateway`, and run the test. The app loads `${url}connector.js`.
+3. Open the [translation tester](https://da.live/app/adobe-rnd/aem-apps/tools/apps/translation-tester/translation-tester?ref=translation-tester-app) on da.live, choose Gateway **Dev** (`http://localhost:8787/gateway`), store the connector's credentials, and press **Run**. The app loads `${url}connector.js`. Chrome blocks the da.live app from reaching localhost; see [Chrome blocks localhost](https://github.com/adobe-rnd/aem-apps/tree/translation-tester-app/tools/apps/translation-tester#chrome-blocks-localhost) for the workarounds.
 
 ```bash
 npm run dev -w packages/sdk                  # every connector
