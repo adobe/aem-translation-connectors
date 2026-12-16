@@ -238,6 +238,66 @@ The suite checks:
 
 Capture fixtures from the vendor sandbox. A fixture written from the vendor's spec proves only that the connector follows the spec, not that the live API behaves the same. Hand-write a fixture only for a response the sandbox can't produce, such as a rate limit. The suite fails on unused interactions, so methods that call in parallel need an interaction for every call, even in error fixtures.
 
+## Run a connector locally
+
+The gateway accepts only allow-listed connectors that are published on npm. Vendors such as Smartling also block browser CORS. To run an unmerged connector against the vendor sandbox from the translation tester, use the dev gateway:
+
+```bash
+npx aem-connector-dev connectors/<id> [--port 8787]
+```
+
+It builds the connector and prints the connector id and version, the connector base URL, and the egress URL. It rebuilds when a file under `src/` or `connector.json` changes. If a rebuild fails, it logs the error and keeps serving the last good build.
+
+| Route | What it does |
+|---|---|
+| `GET /connector/connector.json` | The built manifest |
+| `GET /connector/connector.js` | The built bundle |
+| `POST /egress` | Sends one vendor request for the connector |
+
+The tester loads the connector from the base URL `http://127.0.0.1:8787/connector/`. It sends each vendor request to `http://127.0.0.1:8787/egress`, with the same client it uses for the gateway.
+
+### Egress requests
+
+`POST /egress` uses the same body as the gateway, plus `credentials`:
+
+```json
+{
+  "connector": { "id": "smartling", "version": "1.0.0" },
+  "scope": { "org": "my-org", "site": "my-site", "locations": ["/de"] },
+  "request": { "url": "https://api.smartling.com/...", "method": "POST", "headers": {}, "body": "...", "bodyEncoding": "base64" },
+  "credentials": { "userIdentifier": "...", "userSecret": "..." },
+  "deadlineMs": 15000
+}
+```
+
+- `credentials` holds the values of the manifest `auth.credentials`, by name. The tester sends them on every call. The dev gateway does not check `scope`, because there is no DA here.
+- On success, the answer is HTTP 200 with `{ status, headers, body, bodyEncoding? }` for the vendor response. Text content types come back as text. Other bodies come back as base64 with `bodyEncoding: 'base64'`.
+- On failure, the answer is `{ error, message }` with one of these codes:
+
+| Code | Status | When |
+|---|---|---|
+| `invalid-request` | 400 | The body is not valid, or the auth profile is not supported |
+| `origin-denied` | 403 | The `Origin` is not in the allow list |
+| `connector-not-allowed` | 403 | `connector.id` is not the served connector |
+| `egress-denied` | 403 | The URL breaks the egress policy |
+| `secret-missing` | 409 | A credential the manifest needs is not set |
+| `payload-too-large` | 413 | The request or response body is larger than 10 MB |
+| `auth-failed` | 502 | The token endpoint failed or returned no token |
+| `vendor-unreachable` | 502 | The vendor could not be reached |
+| `vendor-timeout` | 504 | The vendor did not answer before the deadline |
+
+The dev gateway supports the `api-key-header`, `bearer-static`, `basic`, and `token-exchange` profiles. For `token-exchange`, it signs in with `tokenRequest` and reads the token with `tokenResponse`. It keeps the token in memory until 60 s before `expiresIn`, per connector and credentials. It does not use `refresh`. After a vendor 401, it drops its cached tokens, so the next call signs in again.
+
+### Security model
+
+- It binds `127.0.0.1` only.
+- It accepts browser requests only from `https://da.live`, `https://*.da.live`, `https://*.aem.page`, `https://*.aem.live`, and `http://localhost:*`. Other origins get 403. Requests without an `Origin`, such as `curl`, are accepted.
+- It sends https requests only, to hosts in `egressHosts`. It denies IP literals, ports, single-label names, and reserved names such as `localhost`, `.local`, and `.internal`.
+- It does not follow redirects. It returns the 3xx to the connector.
+- It removes `Authorization`, `Cookie`, `Host`, and hop-by-hop headers from the connector request, and `Set-Cookie` from the vendor response.
+- The deadline is at most 30 s.
+- It keeps credentials and tokens in memory only. It never writes them to disk or logs them.
+
 ## Changes to the issue #1 contract
 
 Issue #1 defines the manifest, contract v1, and the host rules. The manifest shape follows #33, which replaced the field list in #1. This SDK adds to contract v1 or changes it in these places. Each addition is optional for connectors, so it doesn't need `contract: 2`.
@@ -257,3 +317,4 @@ Multipart bodies go out base64-encoded, as #1 says for binary bodies.
 - `@adobe/aem-translation-connector-sdk`: contract constants and types, error helpers, the manifest schema and validator, `multipart`, and the token-exchange helpers.
 - `@adobe/aem-translation-connector-sdk/testing`: `createFakeHost`, `HostPolicyError`, `loadInteractions`, and `conformance`.
 - `@adobe/aem-translation-connector-sdk/build`: `buildConnector()`, the API behind `aem-connector-build`.
+- `aem-connector-dev`: the local dev gateway.
