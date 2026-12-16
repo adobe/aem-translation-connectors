@@ -50,3 +50,7 @@ npm test
 ```
 
 To run one connector: `npm test -w connectors/<id>`.
+
+## Through the gateway
+
+After the tests and the live checks pass, run the connector through a local gateway and the translation tester app on da.live. Run `npm run dev -w packages/sdk -- <id>` from the repo root, and follow [Local development with the gateway](../../../../packages/sdk/README.md#local-development-with-the-gateway).

@@ -13,6 +13,7 @@
     "bin"
   ],
   "scripts": {
+    "dev": "node bin/connector-dev.js --root ../..",
     "test": "c8 mocha",
     "lint": "eslint .",
     "semantic-release": "semantic-release",

@@ -90,6 +90,23 @@ describe('buildConnector', () => {
     assert.strictEqual(manifest.capabilities.kinds, undefined);
   });
 
+  it('builds the same bundle from any working directory', async () => {
+    await makeConnector(dir);
+    const cwd = process.cwd();
+    const integrities = [];
+    try {
+      process.chdir(dir);
+      integrities.push((await buildConnector({ dir: '.' })).manifest.integrity);
+      process.chdir(tmpdir());
+      integrities.push((await buildConnector({ dir })).manifest.integrity);
+    } finally {
+      process.chdir(cwd);
+    }
+    integrities.push((await buildConnector({ dir })).manifest.integrity);
+    assert.strictEqual(new Set(integrities).size, 1);
+    assert.match(await readFile(join(dir, 'dist', 'connector.js'), 'utf-8'), /^\/\/ src\/connector\.js$/m);
+  });
+
   it('inlines imports into one module', async () => {
     await makeConnector(dir, { source: "import { API } from './api.js';\nexport default { API };\n" });
     await writeFile(join(dir, 'src', 'api.js'), "export const API = 'x';\n");
