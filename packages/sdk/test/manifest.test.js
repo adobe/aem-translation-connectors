@@ -11,7 +11,7 @@
  */
 
 import assert from 'node:assert';
-import { choiceFields, validateManifest } from '../src/index.js';
+import { allowedEgressHeaders, choiceFields, validateManifest } from '../src/index.js';
 
 function baseManifest(overrides = {}) {
   return {
@@ -60,6 +60,42 @@ describe('validateManifest', () => {
     const { valid, errors } = validateManifest(manifest({ hosting: 'x' }));
     assert.strictEqual(valid, false);
     assert.deepStrictEqual(errors, ['/ must NOT have additional properties']);
+  });
+
+  it('accepts egressHeaders', () => {
+    const m = manifest({ egressHeaders: ['X-Vendor-Project', 'idempotency-key'] });
+    assert.deepStrictEqual(validateManifest(m), { valid: true, errors: [] });
+  });
+
+  it('rejects egressHeaders that are empty or not header names', () => {
+    assert.deepStrictEqual(validateManifest(manifest({ egressHeaders: [] })).errors, [
+      '/egressHeaders must NOT have fewer than 1 items',
+    ]);
+    assert.deepStrictEqual(validateManifest(manifest({ egressHeaders: ['x trace'] })).errors, [
+      '/egressHeaders/0 must match pattern "^[!#$%&\'*+.^_`|~0-9A-Za-z-]+$"',
+    ]);
+  });
+
+  it('rejects forbidden, default, auth, and repeated egressHeaders', () => {
+    const egressHeaders = ['Authorization', 'X-Forwarded-For', 'cf-ray', 'x-api-key', 'X-Trace', 'x-trace', 'Accept'];
+    assert.deepStrictEqual(validateManifest(manifest({ egressHeaders })).errors, [
+      '/egressHeaders/0 Authorization is never allowed',
+      '/egressHeaders/1 X-Forwarded-For is never allowed',
+      '/egressHeaders/2 cf-ray is never allowed',
+      '/egressHeaders/3 x-api-key is the auth header, which the gateway sets',
+      '/egressHeaders/5 x-trace is listed twice',
+      '/egressHeaders/6 Accept is a default header, so it needs no entry',
+    ]);
+  });
+
+  it('lists the allowed egress headers', () => {
+    const defaults = ['accept', 'accept-language', 'content-type', 'if-match', 'if-none-match', 'if-modified-since'];
+    assert.deepStrictEqual(allowedEgressHeaders({}), defaults);
+    assert.deepStrictEqual(
+      allowedEgressHeaders({ egressHeaders: ['X-Trace', 'Accept', 'cookie', 'x-forwarded-for', 7] }),
+      [...defaults, 'x-trace'],
+    );
+    assert.deepStrictEqual(allowedEgressHeaders({ egressHeaders: 'x-trace' }), defaults);
   });
 
   it('rejects another SDK version', () => {
