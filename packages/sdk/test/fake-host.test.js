@@ -121,6 +121,27 @@ describe('createFakeHost', () => {
     );
   });
 
+  it('allows only default and declared request headers', async () => {
+    const url = 'https://api.example.com/jobs';
+    const { host } = createFakeHost({
+      manifest: { ...manifest, egressHeaders: ['X-Vendor-Trace', 'cookie'] },
+      interactions: [get(url, { status: 200 })],
+    });
+    await assert.rejects(host.message({
+      type: 'egress', url, headers: { 'X-Other': '1' },
+    }), (e) => e instanceof HostPolicyError && /X-Other is not an allowed request header/.test(e.message));
+    await assert.rejects(host.message({
+      type: 'egress', url, headers: { Cookie: 'a=1' },
+    }), /Cookie is not an allowed request header/);
+    await assert.rejects(host.message({
+      type: 'egress', url, headers: { 'x-vendor-trace': 'a\r\nb' },
+    }), /x-vendor-trace has a CR, LF or NUL in its value/);
+    const res = await host.message({
+      type: 'egress', url, headers: { Accept: 'application/json', 'x-vendor-trace': 't1' },
+    });
+    assert.strictEqual(res.status, 200);
+  });
+
   it('rejects unknown body encodings', async () => {
     const { host } = createFakeHost({ manifest });
     await assert.rejects(host.message({

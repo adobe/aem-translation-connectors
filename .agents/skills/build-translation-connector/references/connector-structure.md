@@ -27,6 +27,7 @@ Copy `package.json` scripts and mocha settings from `connectors/smartling/packag
 
 - `egressHosts` lists only the vendor's API hosts. Never list a CDN, a shared host or a host the connector doesn't call. A per-tenant or regional host comes from a site option, and the manifest allows it with a `*.` wildcard.
 - `auth.profile` describes how the gateway adds credentials. The connector never reads, stores or sends a credential.
+- `egressHeaders` lists a request header only when the vendor API needs it and it is not a default (`accept`, `accept-language`, `content-type`, `if-match`, `if-none-match`, `if-modified-since`). Leave the field out otherwise.
 - `capabilities.maxBatchItems`: pick a number that one `submit` call can upload, and one `status` call can check, within the 15 s limit. Measure it live in the vendor sandbox, and check it again through the local gateway (see [testing.md](testing.md#through-the-gateway)). Set `maxBatchBytes` to the vendor's real limit if it's below the SDK maximum.
 - `capabilities.cancel` is `true` only if the module exports `cancel`, and the vendor's guidelines allow it.
 

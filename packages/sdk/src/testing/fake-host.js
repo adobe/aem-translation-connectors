@@ -15,6 +15,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { HOST_MESSAGE_TYPES, LIMITS } from '../contract.js';
 import { HOST_ERROR_CODES } from '../errors.js';
 import { hostMatches } from '../hosts.js';
+import { allowedEgressHeaders } from '../manifest.js';
 
 export { hostMatches };
 
@@ -137,6 +138,16 @@ export function createFakeHost({ manifest, interactions = [], assets = {} }) {
     }
 
     checkUrl(msg.url, manifest.egressHosts, 'egressHosts');
+    const allowed = allowedEgressHeaders(manifest);
+    const headers = Object.entries(msg.headers ?? {});
+    const header = headers.find(([name]) => !allowed.includes(name.toLowerCase()));
+    if (header) {
+      throw new HostPolicyError(`${header[0]} is not an allowed request header`);
+    }
+    const invalid = headers.find(([, value]) => /[\r\n\0]/.test(String(value)));
+    if (invalid) {
+      throw new HostPolicyError(`${invalid[0]} has a CR, LF or NUL in its value`);
+    }
     if (msg.bodyEncoding !== undefined && msg.bodyEncoding !== 'base64') {
       throw new TypeError(`unknown body encoding: ${msg.bodyEncoding}`);
     }

@@ -12,12 +12,15 @@
 
 import Ajv from 'ajv';
 import {
-  AUTH_PROFILES, DEFAULT_KINDS, ITEM_KINDS, LIMITS, SDK_CONTRACT_VERSION,
+  AUTH_PROFILES, DEFAULT_EGRESS_HEADERS, DEFAULT_KINDS, FORBIDDEN_EGRESS_HEADER_PREFIXES,
+  FORBIDDEN_EGRESS_HEADERS, ITEM_KINDS, LIMITS, SDK_CONTRACT_VERSION,
 } from './contract.js';
 import { hostMatches } from './hosts.js';
 import { templatePlaceholders } from './token-exchange.js';
 
 const HOST_PATTERN = '^(\\*\\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$';
+
+const headerName = { type: 'string', pattern: "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$" };
 
 const hostList = {
   type: 'array',
@@ -61,7 +64,7 @@ const auth = {
   properties: {
     profile: { enum: [...AUTH_PROFILES] },
     credentials: { ...namedFields, minItems: 1 },
-    header: { type: 'string', pattern: "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$" },
+    header: headerName,
     tokenUrl: httpsUrl,
     authorizeUrl: { type: 'string', minLength: 1 },
     tokenRequest: {
@@ -138,6 +141,9 @@ export const MANIFEST_SCHEMA = Object.freeze({
     integrity: { type: 'string', pattern: '^sha384-[A-Za-z0-9+/]{64}$' },
     egressHosts: hostList,
     signedUrlHosts: hostList,
+    egressHeaders: {
+      type: 'array', minItems: 1, uniqueItems: true, items: headerName,
+    },
     auth,
     options: jsonSchema,
     capabilities: {
@@ -182,6 +188,42 @@ function checkAuthHosts({ auth: { tokenUrl, refresh }, egressHosts }, errors) {
   [['/auth/tokenUrl', tokenUrl], ['/auth/refresh/url', refresh?.url]]
     .filter(([, url]) => url && !hostMatches(hostnameOf(url), egressHosts))
     .forEach(([path]) => errors.push(`${path} host is not in egressHosts`));
+}
+
+function isForbiddenHeader(name) {
+  return FORBIDDEN_EGRESS_HEADERS.includes(name)
+    || FORBIDDEN_EGRESS_HEADER_PREFIXES.some((prefix) => name.startsWith(prefix));
+}
+
+/**
+ * Lists the request header names, in lowercase, that a connector may send in an egress
+ * message: `DEFAULT_EGRESS_HEADERS` plus the manifest's `egressHeaders`. Forbidden names
+ * are left out.
+ * @param {object} manifest
+ * @returns {string[]}
+ */
+export function allowedEgressHeaders(manifest) {
+  const extra = Array.isArray(manifest?.egressHeaders) ? manifest.egressHeaders : [];
+  const added = extra
+    .filter((name) => typeof name === 'string')
+    .map((name) => name.toLowerCase())
+    .filter((name) => !isForbiddenHeader(name));
+  return [...new Set([...DEFAULT_EGRESS_HEADERS, ...added])];
+}
+
+function checkEgressHeaders({ egressHeaders = [], auth: { header } }, errors) {
+  egressHeaders.forEach((name, i) => {
+    const lower = name.toLowerCase();
+    if (isForbiddenHeader(lower)) {
+      errors.push(`/egressHeaders/${i} ${name} is never allowed`);
+    } else if (DEFAULT_EGRESS_HEADERS.includes(lower)) {
+      errors.push(`/egressHeaders/${i} ${name} is a default header, so it needs no entry`);
+    } else if (header && lower === header.toLowerCase()) {
+      errors.push(`/egressHeaders/${i} ${name} is the auth header, which the gateway sets`);
+    } else if (egressHeaders.findIndex((n) => n.toLowerCase() === lower) < i) {
+      errors.push(`/egressHeaders/${i} ${name} is listed twice`);
+    }
+  });
 }
 
 const OPTION_SCOPES = Object.freeze({ site: 'options', submit: 'submitOptions' });
@@ -251,6 +293,7 @@ export function validateManifest(manifest, { built = false } = {}) {
     .forEach((key) => errors.push(`/${key} is not a valid JSON Schema`));
   checkOptionFields(manifest, errors);
   checkAuthHosts(manifest, errors);
+  checkEgressHeaders(manifest, errors);
   const { credentials = [], tokenRequest, refresh } = manifest.auth;
   const credentialNames = credentials.map(({ name }) => name);
   templatePlaceholders(tokenRequest?.body).forEach((name) => {

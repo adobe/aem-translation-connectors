@@ -38,6 +38,13 @@ connectors/{id}/
 ```
 
 - `egressHosts`: the only vendor hosts the connector can call. `*.example.com` allows any subdomain.
+- `egressHeaders`: optional. More request header names that the connector can send in an `egress` message, such as `["x-vendor-project", "idempotency-key"]`. Names are case-insensitive.
+  - The gateway always allows `accept`, `accept-language`, `content-type`, `if-match`, `if-none-match` and `if-modified-since`. Do not list them.
+  - The gateway rejects a message with any other header with `400 header-not-allowed`. It does not drop the header. It sends nothing to the vendor.
+  - These names are never allowed: `authorization`, `proxy-authorization`, `cookie`, `host`, `content-length`, the hop-by-hop headers, `forwarded`, `from`, `user-agent`, `x-real-ip`, `true-client-ip`, and names that start with `x-forwarded-` or `cf-`.
+  - The auth profile sets its own header, such as `auth.header`. Do not list it.
+  - A header value with CR, LF or NUL fails with `400 invalid-request`.
+  - The field covers only `egress` messages. It does not apply to `upload` or to the token-exchange sign-in request.
 - `auth`: how the gateway adds the credentials to each egress request. The connector never sees them. `profile` sets the other fields:
 
   | `profile` | Fields |
@@ -223,7 +230,7 @@ const interactions = await loadInteractions(new URL('fixtures/submit.json', impo
 const { host, pending } = createFakeHost({ manifest, interactions });
 ```
 
-The fake host enforces the host rules. It throws `HostPolicyError` on a host that is not in `egressHosts`, on http, or on an unknown asset.
+The fake host enforces the host rules. It throws `HostPolicyError` on a host that is not in `egressHosts`, on http, on a request header that is not allowed or has CR, LF or NUL in its value, or on an unknown asset.
 
 ### Conformance suite
 
