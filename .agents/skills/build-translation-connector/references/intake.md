@@ -35,7 +35,12 @@ Notes for judging evidence. They add context for this repo and don't restate the
 
 If a required operation is missing, ask whether the vendor can add it or has a documented workaround. If the workaround means guessing (matching by file name, polling something that only correlates), the verdict is No-go.
 
-A vendor that translates in the request and keeps nothing, such as a machine translation API, has no job, upload, status or download. It is an `inline` connector (see [connector-structure.md](connector-structure.md#inline-connectors)). It needs only "List supported target languages" and a translate call that returns HTML, and `submit` returns the translations.
+Every connector uses one of two delivery modes. Decide which one before you map operations:
+
+- **`async`, the default.** The vendor returns a job or document id, and later requests use it to check status and download the result. The connector needs every required operation in the table above. Most TMS vendors, such as Smartling, are `async`.
+- **`inline`, the exception.** The response to the translate request contains the translated text, and the vendor returns no job or document id to check later. Machine translation APIs work this way. Such a vendor has no create-job, upload, status or download operation. It needs only "List supported target languages" and a translate request that accepts HTML and returns translated HTML. `submit` returns the translations. See [connector-structure.md](connector-structure.md#inline-connectors).
+
+If the vendor doesn't clearly fit `inline`, it is `async`.
 
 Without `reconcile`, a retried `submit` can start a duplicate, billable job. If the vendor can store a reference (a job name, a reference number, a custom field), use it to hold the `submissionKey`.
 
@@ -43,7 +48,7 @@ Without `reconcile`, a retried `submit` can start a duplicate, billable job. If 
 
 Test these in the sandbox. Ask the user only what a live call can't show, such as vendor guidelines:
 
-- Does the vendor translate in the request and return the result (`inline`), or keep a job you check later (`async`)?
+- Does the response to the translate request contain a job or document id that later requests use to check status and download the result (`async`, the default), or the translated text itself (`inline`)?
 - What does the vendor call "translated", "reviewed", "approved" and "delivered"? Which one means the download is final?
 - Is status per language, per file or per job? Are finished items reported forever?
 - Is upload synchronous? Is there a "ready" or "processed" state to wait for before starting the job?

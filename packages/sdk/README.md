@@ -83,7 +83,7 @@ connectors/{id}/
   The token always goes in an `Authorization: Bearer` header. A vendor that needs the token somewhere else, or that signs each request, needs a new profile.
 
 - Do not set `version`, `sdkContractVersion`, `integrity`, `options`, or `submitOptions`. The build sets them. `sdkContractVersion` is the contract version that the SDK implements. It changes only when the contract breaks, not with each SDK major.
-- `capabilities.delivery`: `async` (the default) or `inline`. An `async` vendor keeps the job and the host polls it with `status` and `fetch`. An `inline` vendor translates during `submit`, which returns the translations. See [Inline delivery](#inline-delivery). An `inline` connector must set `cancel` to `false`.
+- `capabilities.delivery`: `async` (the default) or `inline`. Leave it out for `async`. An `async` vendor returns a job or document id, and the host polls the job with `status` and downloads with `fetch`. An `inline` vendor returns the translated text in the response to the translate request, so `submit` returns the translations. See [Inline delivery](#inline-delivery). An `inline` connector must set `cancel` to `false`.
 
 ### Options
 
@@ -174,7 +174,13 @@ The `Connector` JSDoc type in [`src/contract.js`](src/contract.js) has every inp
 
 ### Inline delivery
 
-Some vendors, such as machine translation APIs, translate in the request and keep nothing afterwards. There is no job to poll, and `fetch` never gets the source HTML. Such a connector sets `capabilities.delivery` to `inline` and returns the translations from `submit`:
+Every connector uses `async` delivery unless its manifest sets `capabilities.delivery` to `inline`. The rest of this README describes `async` delivery.
+
+Use `inline` delivery when the response to the vendor's translate request contains the translated text, and the vendor returns no job or document id that a later request could use to check status or download the result. Machine translation APIs, such as Google Cloud Translation `translateText`, work this way. If the vendor returns such an id, use `async`.
+
+`async` delivery doesn't work for such a vendor. `status` has no vendor job to check, and `fetch` has nothing to download. `fetch` can't translate either, because its input is only `state`, `lang` and `ids`, not the source HTML.
+
+An `inline` connector sets `capabilities.delivery` to `inline`, translates every item into every target during `submit`, and returns the translations from `submit`:
 
 ```js
 async function submit({ items, targets, submissionKey }, host) {
