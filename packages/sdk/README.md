@@ -52,7 +52,9 @@ connectors/{id}/
   | `api-key-header` | `header`, one credential |
   | `bearer-static` | one credential |
   | `basic` | two credentials: user, then password |
-  | `token-exchange`, `oauth-client-credentials`, `oauth-password` | `tokenUrl` (https), credentials |
+  | `token-exchange` | `tokenUrl` (https), credentials, `tokenRequest` |
+  | `oauth-client-credentials` | `tokenUrl` (https), credentials `clientId` and `clientSecret` |
+  | `oauth-password` | `tokenUrl` (https), credentials |
   | `platform-credential`, `user-session` | no credentials |
 
   A `token-exchange` vendor with its own sign-in request can describe it with three more fields. The gateway signs in, caches the token, refreshes it, and adds it as a bearer token:
@@ -79,7 +81,24 @@ connectors/{id}/
 
   `buildTokenRequest`, `buildRefreshRequest`, and `readTokenResponse` apply these fields. The gateway can use them as they are.
 
-  How the gateway handles the token:
+  An `oauth-client-credentials` vendor uses the OAuth 2.0 client credentials grant (RFC 6749 §4.4):
+
+  ```json
+  "auth": {
+    "profile": "oauth-client-credentials",
+    "tokenUrl": "https://auth.vendor.example.com/oauth/token",
+    "credentials": [{ "name": "clientId", "required": true }, { "name": "clientSecret", "required": true }]
+  }
+  ```
+
+  - The credentials must be exactly `clientId` and `clientSecret`, both `required: true`. The gateway finds them by these names.
+  - To sign in, the gateway POSTs a form (`application/x-www-form-urlencoded`) to `tokenUrl`: `grant_type=client_credentials&client_id=…&client_secret=…`. The client goes in the body (`client_secret_post`).
+  - It reads `access_token` and `expires_in` from the JSON response. It ignores `refresh_token`. It does not refresh. When the token expires, it signs in again.
+  - Do not set `tokenRequest`, `tokenResponse`, or `refresh`.
+
+  A vendor that needs more fields in the token request uses `token-exchange` with a JSON body. For example, Trados signs in through Auth0, which needs an `audience`.
+
+  How the gateway handles the token for `token-exchange` and `oauth-client-credentials`:
 
   - It caches the token per org, config site, connector, and sealed credential.
   - Without `expiresIn`, it doesn't keep the token after the current call.
