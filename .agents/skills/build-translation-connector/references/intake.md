@@ -35,12 +35,15 @@ Notes for judging evidence. They add context for this repo and don't restate the
 
 If a required operation is missing, ask whether the vendor can add it or has a documented workaround. If the workaround means guessing (matching by file name, polling something that only correlates), the verdict is No-go.
 
+A vendor that translates in the request and keeps nothing, such as a machine translation API, has no job, upload, status or download. It is an `inline` connector (see [connector-structure.md](connector-structure.md#inline-connectors)). It needs only "List supported target languages" and a translate call that returns HTML, and `submit` returns the translations.
+
 Without `reconcile`, a retried `submit` can start a duplicate, billable job. If the vendor can store a reference (a job name, a reference number, a custom field), use it to hold the `submissionKey`.
 
 ## Questions the API docs usually don't answer
 
 Test these in the sandbox. Ask the user only what a live call can't show, such as vendor guidelines:
 
+- Does the vendor translate in the request and return the result (`inline`), or keep a job you check later (`async`)?
 - What does the vendor call "translated", "reviewed", "approved" and "delivered"? Which one means the download is final?
 - Is status per language, per file or per job? Are finished items reported forever?
 - Is upload synchronous? Is there a "ready" or "processed" state to wait for before starting the job?

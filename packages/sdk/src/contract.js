@@ -40,14 +40,20 @@ export const AUTH_PROFILES = Object.freeze([
 
 export const HOST_MESSAGE_TYPES = Object.freeze(['egress', 'upload', 'log']);
 
-export const REQUIRED_METHODS = Object.freeze(['languages', 'submit', 'status', 'fetch']);
+export const ASYNC_REQUIRED_METHODS = Object.freeze(['languages', 'submit', 'status', 'fetch']);
 
 export const OPTIONAL_METHODS = Object.freeze(['reconcile', 'cancel', 'choices']);
+
+// `inline` connectors return translations from `submit`, so `status` and `fetch` are optional.
+export const DELIVERY_MODES = Object.freeze(['async', 'inline']);
+
+export const INLINE_REQUIRED_METHODS = Object.freeze(['languages', 'submit']);
 
 export const LIMITS = Object.freeze({
   stateBytes: 64 * 1024,
   egressBodyBytes: 10 * 1024 * 1024,
   maxBatchBytes: 7 * 1024 * 1024,
+  inlineResultBytes: 10 * 1024 * 1024,
   workerTimeoutMs: 15_000,
   browserTimeoutMs: 30_000,
 });
@@ -166,6 +172,8 @@ export const LIMITS = Object.freeze({
  * @typedef {object} SubmitResult
  * @property {State} state
  * @property {{ id: string, targets: string[] }[]} jobs
+ * @property {FetchedItem[]} [items] Required for `inline` delivery: the translations, one per
+ *   submitted item and target. The host saves them and doesn't call `status` or `fetch`.
  */
 
 /**
@@ -242,10 +250,10 @@ export const LIMITS = Object.freeze({
  * @property {(input: SubmitInput) => Promise<SubmitResult|ErrorResult>} submit
  * @property {(input: ReconcileInput) => Promise<ReconcileResult|ErrorResult>} [reconcile]
  * @property {(input: { site: Site, options: Options, state: State })
- *   => Promise<StatusResult|ErrorResult>} status
+ *   => Promise<StatusResult|ErrorResult>} [status] Required for `async` delivery.
  * @property {(input: { site: Site, options: Options, state: State, lang: string,
- *   ids: string[] }) => Promise<FetchResult|ErrorResult>} fetch
- *   Must be repeatable until the vendor job closes.
+ *   ids: string[] }) => Promise<FetchResult|ErrorResult>} [fetch] Required for `async`
+ *   delivery. Must be repeatable until the vendor job closes.
  * @property {(input: { site: Site, options: Options, state: State, lang?: string })
  *   => Promise<{ state: State }|ErrorResult>} [cancel]
  * @property {(input: ChoicesInput) => Promise<ChoicesResult|ErrorResult>} [choices]

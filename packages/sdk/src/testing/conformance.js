@@ -53,7 +53,8 @@ export const DEFAULT_SITE = Object.freeze({ org: 'example-org', site: 'example-s
  * @param {{ org: string, site: string }} [opts.site] The site for every call.
  * @param {object} opts.scenarios Inputs and recorded interactions for each method:
  *   `languages`, `submit`, `status`, `fetch`, and `cancel` and `reconcile` when the
- *   connector has them. `choices` is a list of `{ field, scope?, options?, submitOptions?,
+ *   connector has them. An `inline` connector needs only `languages` and `submit`.
+ *   `choices` is a list of `{ field, scope?, options?, submitOptions?,
  *   interactions }`, with at least one entry per `x-choices` field. `errors` is a list of
  *   `{ name, method, input?, interactions, code }`.
  * @param {number} [opts.timeoutMs] Time limit for each call. Defaults to the worker limit, 15 s.
@@ -109,6 +110,7 @@ export function registerSuite({
   }
 
   const flow = {};
+  const inline = manifest.capabilities?.delivery === 'inline';
 
   describe(`${manifest.id ?? 'connector'} conformance`, () => {
     describe('module', () => {
@@ -136,12 +138,17 @@ export function registerSuite({
       it('submit', async () => {
         const s = scenario('submit');
         const { result, errors } = await call('submit', s.input, s);
-        assertNone([...errors, ...checkSubmit(result, s.input)]);
+        assertNone([...errors, ...checkSubmit(result, s.input, { delivery: inline ? 'inline' : 'async' })]);
         flow.items = s.input.items;
         flow.targets = s.input.targets;
         flow.submitOptions = s.input.submitOptions;
         flow.state = roundTrip(result.state);
       });
+
+      // An inline connector delivers from submit, so there is no job to poll, fetch or reconcile.
+      if (inline) {
+        return;
+      }
 
       it('status', async () => {
         if (!flow.state) {
@@ -252,7 +259,8 @@ async function withFixture(scenario, fixtures) {
  * fixture from `test/fixtures/<name>.json`. Run `npm run build` first.
  *
  * The happy path runs submit, status, and fetch in order. Each step gets the previous
- * step's `state` after a JSON round trip, as the host would store it.
+ * step's `state` after a JSON round trip, as the host would store it. For an `inline`
+ * connector it checks the translations that submit returns instead.
  *
  * @param {object} opts
  * @param {string|URL} opts.dir The connector folder.

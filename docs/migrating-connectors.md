@@ -42,7 +42,7 @@ These notes come from a quick scan of the da-nx code. Confirm each one when you 
 | Lionbridge | about 650 lines | Bearer token. Uses `FormData` and touches `document` once. |
 | Translated | about 780 lines | Calls `api.translated.com` through IMS and the proxy. |
 | DeepL | about 590 lines | Signs in through IMS and the proxy. Uses `FormData` and touches `document` once. Check which auth profile fits DeepL's API key. |
-| Google | about 460 lines | `splitHtml.js` splits HTML before translation. Check that it runs without the DOM. |
+| Google | about 460 lines | `splitHtml.js` splits HTML before translation. It uses only strings and regular expressions, so it runs without the DOM. Google Cloud Translation v3 translates in the request and keeps nothing, so the connector uses `inline` delivery: `submit` returns the translations. The `platform-credential` profile in the gateway adds the token and the Google Cloud project id. |
 | Lilt | on da-nx branch `feat/lilt-translation-connector` | The da-translate proxy adds the key from the site's env. Map it to a gateway auth profile. |
 | GLaaS | about 4,600 lines | The largest. It has a UI plugin, image and video assets, `DOMParser` for do-not-translate rules, and `localStorage`. It needs SDK work first: an HTML parser or helper, asset kinds, and a way to show UI. Move it last. |
 

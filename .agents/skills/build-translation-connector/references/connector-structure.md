@@ -29,6 +29,18 @@ Copy `package.json` scripts and mocha settings from `connectors/smartling/packag
 - `auth.profile` describes how the gateway adds credentials. The connector never reads, stores or sends a credential.
 - `capabilities.maxBatchItems`: pick a number that one `submit` call can upload, and one `status` call can check, within the 15 s limit. Measure it live in the vendor sandbox, and check it again through the local gateway (see [testing.md](testing.md#through-the-gateway)). Set `maxBatchBytes` to the vendor's real limit if it's below the SDK maximum.
 - `capabilities.cancel` is `true` only if the module exports `cancel`, and the vendor's guidelines allow it.
+- `capabilities.delivery` is `inline` only for a vendor that translates in the request and keeps nothing. Leave it out otherwise; it defaults to `async`.
+
+## Inline connectors
+
+An `inline` connector translates during `submit` and returns the translations as `items`, one per item and target. The rules are in the [SDK README](../../../../packages/sdk/README.md#inline-delivery). Compared with the rest of this page:
+
+- The module exports `languages` and `submit`, plus `choices` if it has `x-choices` fields. No `status`, `fetch`, `reconcile` or `cancel`, and `capabilities.cancel` is `false`.
+- `submit` validates every source and target first, then translates. Each item is translated into each target with `mapLimit`, so the vendor calls stay bounded. Stop at the first failure and name the item and target in the error.
+- There are no vendor files, so file naming, `duplicatePaths` and `jobName` don't apply. The job id in `jobs` is the `submissionKey`.
+- `state` is `{}` unless a later call needs something.
+- `maxBatchItems` must let one `submit` translate every item into every target within 15 s. Measure it live.
+- In the README, the Mapping rows for Batches, File URI, Status, Cancel and Reconcile say what inline delivery replaces them with.
 
 ## Order of sections in `src/connector.js`
 

@@ -12,7 +12,8 @@
 
 import assert from 'node:assert';
 import {
-  SDK_CONTRACT_VERSION, ITEM_STATUSES, LIMITS, REQUIRED_METHODS, OPTIONAL_METHODS,
+  SDK_CONTRACT_VERSION, ITEM_STATUSES, LIMITS, ASYNC_REQUIRED_METHODS,
+  INLINE_REQUIRED_METHODS, OPTIONAL_METHODS,
 } from '../src/index.js';
 
 describe('contract', () => {
@@ -27,7 +28,8 @@ describe('contract', () => {
   });
 
   it('splits required and optional methods', () => {
-    assert.deepStrictEqual(REQUIRED_METHODS, ['languages', 'submit', 'status', 'fetch']);
+    assert.deepStrictEqual(ASYNC_REQUIRED_METHODS, ['languages', 'submit', 'status', 'fetch']);
+    assert.deepStrictEqual(INLINE_REQUIRED_METHODS, ['languages', 'submit']);
     assert.deepStrictEqual(OPTIONAL_METHODS, ['reconcile', 'cancel', 'choices']);
   });
 

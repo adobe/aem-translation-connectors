@@ -16,7 +16,7 @@ How the fake host and the conformance suite work is in the [SDK README](../../..
 
 Copy the shape from `connectors/smartling/test/conformance.test.js`. Include:
 
-- A scenario for every method the connector exports, and a `choices` scenario for every `x-choices` field.
+- A scenario for every method the connector exports, and a `choices` scenario for every `x-choices` field. An `inline` connector needs only `languages` and `submit`; the suite checks the translations `submit` returns and skips the rest.
 - `errors` scenarios for at least `auth-failed`, `rate-limited`, `not-found` and `vendor-error`, spread across different methods, plus any vendor-specific `invalid-content` or `unsupported-language` case.
 
 ## `test/connector.test.js`

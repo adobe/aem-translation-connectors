@@ -220,6 +220,29 @@ describe('validateManifest', () => {
     assert.strictEqual(validateManifest(manifest({ capabilities })).valid, false);
   });
 
+  describe('capabilities.delivery', () => {
+    it('defaults to async', () => {
+      const m = manifest();
+      validateManifest(m);
+      assert.strictEqual(m.capabilities.delivery, 'async');
+    });
+
+    it('accepts inline and rejects other values', () => {
+      const inline = { ...manifest().capabilities, delivery: 'inline' };
+      const valid = validateManifest(manifest({ capabilities: inline }));
+      assert.deepStrictEqual(valid, { valid: true, errors: [] });
+      const other = { ...manifest().capabilities, delivery: 'sync' };
+      assert.strictEqual(validateManifest(manifest({ capabilities: other })).valid, false);
+    });
+
+    it('requires cancel to be false for inline delivery', () => {
+      const capabilities = { ...manifest().capabilities, delivery: 'inline', cancel: true };
+      assert.deepStrictEqual(validateManifest(manifest({ capabilities })).errors, [
+        '/capabilities/cancel must be false when capabilities.delivery is "inline"',
+      ]);
+    });
+  });
+
   it('rejects a bad integrity value', () => {
     assert.strictEqual(validateManifest(manifest({ integrity: 'sha256-abc' })).valid, false);
   });

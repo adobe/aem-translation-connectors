@@ -12,7 +12,7 @@
 
 import Ajv from 'ajv';
 import {
-  AUTH_PROFILES, DEFAULT_KINDS, ITEM_KINDS, LIMITS, SDK_CONTRACT_VERSION,
+  AUTH_PROFILES, DEFAULT_KINDS, DELIVERY_MODES, ITEM_KINDS, LIMITS, SDK_CONTRACT_VERSION,
 } from './contract.js';
 import { hostMatches } from './hosts.js';
 import { templatePlaceholders } from './token-exchange.js';
@@ -159,6 +159,7 @@ export const MANIFEST_SCHEMA = Object.freeze({
           default: [...DEFAULT_KINDS],
         },
         maxAssetBytes: { type: 'integer', minimum: 1 },
+        delivery: { enum: [...DELIVERY_MODES], default: 'async' },
       },
     },
     context: namedFields,
@@ -263,7 +264,10 @@ export function validateManifest(manifest, { built = false } = {}) {
   templatePlaceholders(refresh?.body)
     .filter((name) => name !== 'refreshToken')
     .forEach((name) => errors.push(`/auth/refresh/body uses {{${name}}}; only {{refreshToken}} is allowed`));
-  const { kinds, maxAssetBytes } = manifest.capabilities;
+  const { kinds, maxAssetBytes, delivery } = manifest.capabilities;
+  if (delivery === 'inline' && manifest.capabilities.cancel) {
+    errors.push('/capabilities/cancel must be false when capabilities.delivery is "inline"');
+  }
   if (kinds.includes('asset')) {
     if (!manifest.signedUrlHosts) {
       errors.push('/signedUrlHosts is required when capabilities.kinds includes "asset"');

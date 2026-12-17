@@ -53,6 +53,7 @@ Copy this checklist and tick it as you go:
 Follow [references/intake.md](references/intake.md). Fill in [assets/intake-report.md](assets/intake-report.md). Ask the user, one question at a time:
 
 - Vendor name, API docs link, and a vendor sandbox account. If the user has no account yet, stop here and tell them to get one from the vendor. Don't run the feasibility check from docs alone.
+- Whether the vendor translates instantly in the request (`inline`) or keeps a job to check later (`async`).
 - Whether human review sits between "translated" and "done".
 - Whether vendor guidelines restrict anything, such as connector-initiated cancel.
 

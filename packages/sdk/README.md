@@ -83,6 +83,7 @@ connectors/{id}/
   The token always goes in an `Authorization: Bearer` header. A vendor that needs the token somewhere else, or that signs each request, needs a new profile.
 
 - Do not set `version`, `sdkContractVersion`, `integrity`, `options`, or `submitOptions`. The build sets them. `sdkContractVersion` is the contract version that the SDK implements. It changes only when the contract breaks, not with each SDK major.
+- `capabilities.delivery`: `async` (the default) or `inline`. An `async` vendor keeps the job and the host polls it with `status` and `fetch`. An `inline` vendor translates during `submit`, which returns the translations. See [Inline delivery](#inline-delivery). An `inline` connector must set `cancel` to `false`.
 
 ### Options
 
@@ -142,14 +143,14 @@ export default { languages, submit, status, fetch, cancel, reconcile };
 
 Rules:
 
-- `languages`, `submit`, `status`, and `fetch` are required. `cancel`, `reconcile`, and `choices` are optional. Define `cancel` only when `capabilities.cancel` is `true`.
+- `languages`, `submit`, `status`, and `fetch` are required. `cancel`, `reconcile`, and `choices` are optional. Define `cancel` only when `capabilities.cancel` is `true`. An `inline` connector needs only `languages` and `submit`.
 - The host splits a submission into batches by `maxBatchItems` and `maxBatchBytes`, and calls `submit` once per batch. Each call stands alone: it gets no `state` and starts its own vendor job. Pick a `maxBatchItems` that one call can upload within 15 s.
 - All I/O goes through `host.message`: `egress` for vendor calls, `upload` for asset bytes, and `log`. Do not use `fetch`, timers, storage, or the DOM.
 - Return errors with `connectorError(code, message)`. Do not throw them. When `host.message` returns `{ error }`, return it as it is.
 - `state` holds vendor ids and cursors only. It is JSON, at most 64 KB, and never holds content or secrets. The host stores it and passes it to the next call.
 - Pass `submissionKey` to the vendor, so that `reconcile` can find the job after a crash.
 - Every input has `site: { org, site }`, the Experience Workspace site that makes the call. Use it to keep vendor names unique when several sites share one vendor account or project. It is not a secret, but don't use it in place of `options`.
-- Each call must finish in 15 s. Vendor work is async: submit, then poll with `status`.
+- Each call must finish in 15 s. Vendor work is async: submit, then poll with `status`. An `inline` connector translates within the `submit` call instead.
 
 `reconcile` runs when the host can't tell whether a `submit` reached the vendor, for example after a timeout. It gets the same `site`, `options`, `submitOptions`, `submissionKey`, and `targets`, plus `items` as `{ id, path }` without content. Return `{ state }` only when every item reached the vendor. Then the host goes on as if `submit` had returned. Otherwise clean up the partial job and return `{ notFound: true }`, so the host submits again.
 
@@ -170,6 +171,30 @@ await host.message({ type: 'egress', method: 'POST', url, headers: { 'content-ty
 Repeat a name for array fields. Part values are text, sent as UTF-8. Field names and filenames can't hold line breaks. The fake host matches string bodies exactly, so most fixtures leave the upload body out and unit tests check it. To upload binary bytes, use the `upload` host message with signed URLs.
 
 The `Connector` JSDoc type in [`src/contract.js`](src/contract.js) has every input and result shape.
+
+### Inline delivery
+
+Some vendors, such as machine translation APIs, translate in the request and keep nothing afterwards. There is no job to poll, and `fetch` never gets the source HTML. Such a connector sets `capabilities.delivery` to `inline` and returns the translations from `submit`:
+
+```js
+async function submit({ items, targets, submissionKey }, host) {
+  // ...translate each item into each target...
+  return {
+    state: {},
+    jobs: [{ id: submissionKey, targets }],
+    items: [{ id: 'p1', lang: 'de', html: '<p>Hallo</p>' }],
+  };
+}
+
+export default { languages, submit };
+```
+
+- `items` has one entry per submitted item and target, in the shape that `fetch` returns. Their JSON is at most 10 MiB (10,485,760 bytes; `LIMITS.inlineResultBytes`), independently of the 7 MiB input batch ceiling.
+- The host saves the items and marks them ready. It doesn't call `status`, `fetch`, or `reconcile`. On a timeout it calls `submit` again, because no vendor job was left behind.
+- `state` still holds no content. Return `{}` when there is nothing to keep.
+- `status` and `fetch` are optional, and `cancel` isn't allowed.
+- One call must still finish in 15 s, including every vendor request. Keep `maxBatchItems` small enough for that.
+- An `async` connector must not return `items` from `submit`.
 
 ### Build
 
@@ -258,6 +283,7 @@ The suite checks:
 - The bundle uses no banned globals, such as `fetch`, `window`, `document`, `XMLSerializer`, timers, or storage. It must import nothing.
 - Each method returns the contract shape within 15 s.
 - `state` is plain JSON, at most 64 KB, and holds no item content. Submit, status, and fetch run in order. Each step gets the previous `state` after a JSON round trip.
+- For an `inline` connector, `submit` returns one translation per item and target, at most 10 MiB in all. The suite skips `status`, `fetch`, and `reconcile`.
 - No egress body goes over 10 MB.
 - Each recorded interaction is used.
 - Each error scenario returns the expected error code.
@@ -276,6 +302,7 @@ Issue #1 defines the manifest, contract v1, and the host rules. The manifest sha
 | Batches | `submit` gets the prior `state` | Each `submit` call is one vendor job, with no `state` | Host stores the `state` and `jobs` of each batch |
 | `reconcile` input | `submissionKey` and options | Adds `submitOptions`, `targets`, and `items` as `{ id, path }` | Host passes them |
 | `choices` | Not defined | Optional method, with `x-choices` and `x-depends-on` | Config UI calls it |
+| Inline delivery | Not defined | `capabilities.delivery: 'inline'`; `submit` returns `items`; `status` and `fetch` are optional | Host saves the items from `submit`, marks them ready without polling, and resubmits on a timeout |
 
 Multipart bodies go out base64-encoded, as #1 says for binary bodies.
 
