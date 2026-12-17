@@ -143,7 +143,11 @@ export default { languages, submit, status, fetch, cancel, reconcile };
 
 Rules:
 
-- `languages`, `submit`, `status`, and `fetch` are required. `cancel`, `reconcile`, and `choices` are optional. Define `cancel` only when `capabilities.cancel` is `true`. An `inline` connector needs only `languages` and `submit`.
+- Required methods depend on `capabilities.delivery`:
+  - `async` connectors (the default) require `languages`, `submit`, `status`, and `fetch`. `cancel`, `reconcile`, and `choices` are optional.
+  - `inline` connectors require `languages` and `submit`. `status`, `fetch`, and `reconcile` are optional, but the host does not call them for inline delivery. `cancel` is not allowed, and `capabilities.cancel` must be `false`.
+  - In either mode, `choices` is required when an option field has `x-choices: true`; otherwise omit it.
+  - Define `cancel` only when `capabilities.cancel` is `true`.
 - The host splits a submission into batches by `maxBatchItems` and `maxBatchBytes`, and calls `submit` once per batch. Each call stands alone: it gets no `state` and starts its own vendor job. Pick a `maxBatchItems` that one call can upload within 15 s.
 - All I/O goes through `host.message`: `egress` for vendor calls, `upload` for asset bytes, and `log`. Do not use `fetch`, timers, storage, or the DOM.
 - Return errors with `connectorError(code, message)`. Do not throw them. When `host.message` returns `{ error }`, return it as it is.
@@ -195,10 +199,10 @@ async function submit({ items, targets, submissionKey }, host) {
 export default { languages, submit };
 ```
 
-- `items` has one entry per submitted item and target, in the shape that `fetch` returns. Their JSON is at most 10 MiB (10,485,760 bytes; `LIMITS.inlineResultBytes`), independently of the 7 MiB input batch ceiling.
+- `items` has one entry per submitted item and target, in the shape that `fetch` returns. Their JSON uses the same 10 MiB cap as encoded egress bodies (10,485,760 bytes; `LIMITS.egressBodyBytes`), independently of the 7 MiB input batch ceiling.
 - The host saves the items and marks them ready. It doesn't call `status`, `fetch`, or `reconcile`. On a timeout it calls `submit` again, because no vendor job was left behind.
 - `state` still holds no content. Return `{}` when there is nothing to keep.
-- `status` and `fetch` are optional, and `cancel` isn't allowed.
+- `status`, `fetch`, and `reconcile` are optional, but the host does not call them for inline delivery and the conformance suite skips their lifecycle scenarios. `cancel` is not allowed, and `capabilities.cancel` must be `false` for `inline`.
 - One call must still finish in 15 s, including every vendor request. Keep `maxBatchItems` small enough for that.
 - An `async` connector must not return `items` from `submit`.
 
@@ -308,7 +312,7 @@ Issue #1 defines the manifest, contract v1, and the host rules. The manifest sha
 | Batches | `submit` gets the prior `state` | Each `submit` call is one vendor job, with no `state` | Host stores the `state` and `jobs` of each batch |
 | `reconcile` input | `submissionKey` and options | Adds `submitOptions`, `targets`, and `items` as `{ id, path }` | Host passes them |
 | `choices` | Not defined | Optional method, with `x-choices` and `x-depends-on` | Config UI calls it |
-| Inline delivery | Not defined | `capabilities.delivery: 'inline'`; `submit` returns `items`; `status` and `fetch` are optional | Host saves the items from `submit`, marks them ready without polling, and resubmits on a timeout |
+| Inline delivery | Not defined | `capabilities.delivery: 'inline'`; `submit` returns `items`; `status`, `fetch`, and `reconcile` are optional; `cancel` is not allowed | Host saves the items from `submit`, marks them ready without polling, and resubmits on a timeout |
 
 Multipart bodies go out base64-encoded, as #1 says for binary bodies.
 

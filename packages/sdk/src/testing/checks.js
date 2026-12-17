@@ -116,57 +116,6 @@ function unexpectedError(result) {
   return isErrorResult(result) ? [`unexpected error: ${result.error.code}: ${result.error.message}`] : [];
 }
 
-// Shared by fetch results and inline submit results.
-function checkFetchedItems(items, { ids, langs }) {
-  const errors = [];
-  items.forEach((item, i) => {
-    if (!isObject(item)) {
-      errors.push(`items[${i}] must be an object`);
-      return;
-    }
-    if (!ids.includes(item.id)) {
-      errors.push(`items[${i}] has id ${item.id}, which was not requested`);
-    }
-    if (!langs.includes(item.lang)) {
-      errors.push(langs.length === 1
-        ? `items[${i}] has lang ${item.lang}, expected ${langs[0]}`
-        : `items[${i}] has lang ${item.lang}, which was not requested`);
-    }
-    const isHtml = typeof item.html === 'string';
-    const isUrl = isString(item.url) && isString(item.contentType);
-    if (isHtml === isUrl) {
-      errors.push(`items[${i}] must have either html, or url and contentType`);
-    }
-  });
-  return errors;
-}
-
-function checkInlineItems(result, input) {
-  if (!Array.isArray(result.items)) {
-    return ['items must be an array for inline delivery'];
-  }
-  const ids = input.items.filter(({ kind }) => kind !== 'external').map(({ id }) => id);
-  const errors = checkFetchedItems(result.items, { ids, langs: input.targets });
-  const counts = new Map();
-  result.items.filter(isObject).forEach(({ id, lang }) => {
-    const key = `${id}\n${lang}`;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  });
-  ids.forEach((id) => input.targets.forEach((lang) => {
-    const count = counts.get(`${id}\n${lang}`) ?? 0;
-    if (count === 0) {
-      errors.push(`items has no translation of ${id} to ${lang}`);
-    } else if (count > 1) {
-      errors.push(`items has ${count} translations of ${id} to ${lang}`);
-    }
-  }));
-  const bytes = new TextEncoder().encode(JSON.stringify(result.items)).length;
-  if (bytes > LIMITS.inlineResultBytes) {
-    errors.push(`items are ${bytes} bytes, over the ${LIMITS.inlineResultBytes} byte cap`);
-  }
-  return errors;
-}
-
 export function checkLanguages(result) {
   const failed = unexpectedError(result);
   if (failed.length) {
@@ -203,7 +152,45 @@ export function checkSubmit(result, input, { delivery = 'async' } = {}) {
   }
   const errors = checkState(result.state, input.items);
   if (delivery === 'inline') {
-    errors.push(...checkInlineItems(result, input));
+    if (!Array.isArray(result.items)) {
+      errors.push('items must be an array for inline delivery');
+    } else {
+      const ids = input.items.filter(({ kind }) => kind !== 'external').map(({ id }) => id);
+      const counts = new Map();
+      result.items.forEach((item, i) => {
+        if (!isObject(item)) {
+          errors.push(`items[${i}] must be an object`);
+          return;
+        }
+        if (!ids.includes(item.id)) {
+          errors.push(`items[${i}] has id ${item.id}, which was not requested`);
+        }
+        if (!input.targets.includes(item.lang)) {
+          errors.push(input.targets.length === 1
+            ? `items[${i}] has lang ${item.lang}, expected ${input.targets[0]}`
+            : `items[${i}] has lang ${item.lang}, which was not requested`);
+        }
+        const isHtml = typeof item.html === 'string';
+        const isUrl = isString(item.url) && isString(item.contentType);
+        if (isHtml === isUrl) {
+          errors.push(`items[${i}] must have either html, or url and contentType`);
+        }
+        const key = `${item.id}\n${item.lang}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      });
+      ids.forEach((id) => input.targets.forEach((lang) => {
+        const count = counts.get(`${id}\n${lang}`) ?? 0;
+        if (count === 0) {
+          errors.push(`items has no translation of ${id} to ${lang}`);
+        } else if (count > 1) {
+          errors.push(`items has ${count} translations of ${id} to ${lang}`);
+        }
+      }));
+      const bytes = new TextEncoder().encode(JSON.stringify(result.items)).length;
+      if (bytes > LIMITS.egressBodyBytes) {
+        errors.push(`items are ${bytes} bytes, over the ${LIMITS.egressBodyBytes} byte cap`);
+      }
+    }
   } else if ('items' in result) {
     errors.push('items are only allowed for inline delivery');
   }
@@ -272,7 +259,24 @@ export function checkFetch(result, { lang, ids, items = [] }) {
   if (!Array.isArray(result.items)) {
     return [...errors, 'items must be an array'];
   }
-  return [...errors, ...checkFetchedItems(result.items, { ids, langs: [lang] })];
+  result.items.forEach((item, i) => {
+    if (!isObject(item)) {
+      errors.push(`items[${i}] must be an object`);
+      return;
+    }
+    if (!ids.includes(item.id)) {
+      errors.push(`items[${i}] has id ${item.id}, which was not requested`);
+    }
+    if (![lang].includes(item.lang)) {
+      errors.push(`items[${i}] has lang ${item.lang}, expected ${lang}`);
+    }
+    const isHtml = typeof item.html === 'string';
+    const isUrl = isString(item.url) && isString(item.contentType);
+    if (isHtml === isUrl) {
+      errors.push(`items[${i}] must have either html, or url and contentType`);
+    }
+  });
+  return errors;
 }
 
 export function checkReconcile(result) {

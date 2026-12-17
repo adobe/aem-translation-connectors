@@ -193,6 +193,27 @@ describe('checkSubmit', () => {
       ]);
     });
 
+    it('still checks jobs when inline items are missing', () => {
+      assert.deepStrictEqual(checkSubmit({ state: {} }, inlineInput, inline), [
+        'items must be an array for inline delivery',
+        'jobs must be a non-empty array',
+      ]);
+    });
+
+    it('reports non-object items and an incorrect single target', () => {
+      const singleInput = { items: [{ id: 'p1', html: '' }], targets: ['de'] };
+      const result = {
+        state: {},
+        jobs: [{ id: 'sub-1', targets: ['de'] }],
+        items: [null, { id: 'p1', lang: 'fr', html: '' }],
+      };
+      assert.deepStrictEqual(checkSubmit(result, singleInput, inline), [
+        'items[0] must be an object',
+        'items[1] has lang fr, expected de',
+        'items has no translation of p1 to de',
+      ]);
+    });
+
     it('reports missing, duplicate, and unrequested translations', () => {
       const items = [
         ...all().slice(1),
@@ -207,6 +228,18 @@ describe('checkSubmit', () => {
         'items has no translation of p1 to de',
         'items has 2 translations of p1 to fr',
         'items has 2 translations of p2 to fr',
+      ]);
+    });
+
+    it('accepts items at exactly 10 MiB and rejects one byte over', () => {
+      const items = all();
+      items[0].html = '';
+      const overhead = new TextEncoder().encode(JSON.stringify(items)).length;
+      items[0].html = 'x'.repeat(10 * 1024 * 1024 - overhead);
+      assert.deepStrictEqual(checkSubmit({ state: {}, jobs, items }, inlineInput, inline), []);
+      items[0].html += 'x';
+      assert.deepStrictEqual(checkSubmit({ state: {}, jobs, items }, inlineInput, inline), [
+        'items are 10485761 bytes, over the 10485760 byte cap',
       ]);
     });
   });
@@ -243,6 +276,12 @@ describe('checkStatus', () => {
 
 describe('checkFetch', () => {
   const ctx = { lang: 'de', ids: ['p1', 'a1'] };
+
+  it('does not require complete or duplicate-free coverage', () => {
+    assert.deepStrictEqual(checkFetch({ state: {}, items: [] }, ctx), []);
+    const item = { id: 'p1', lang: 'de', html: '<p>Hallo</p>' };
+    assert.deepStrictEqual(checkFetch({ state: {}, items: [item, item] }, ctx), []);
+  });
 
   it('accepts html and url items', () => {
     const result = {

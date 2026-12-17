@@ -53,7 +53,6 @@ export const LIMITS = Object.freeze({
   stateBytes: 64 * 1024,
   egressBodyBytes: 10 * 1024 * 1024,
   maxBatchBytes: 7 * 1024 * 1024,
-  inlineResultBytes: 10 * 1024 * 1024,
   workerTimeoutMs: 15_000,
   browserTimeoutMs: 30_000,
 });

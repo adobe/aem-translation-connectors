@@ -39,7 +39,7 @@ An `inline` connector translates during `submit` and returns the translations as
 
 The rules are in the [SDK README](../../../../packages/sdk/README.md#inline-delivery). Compared with the rest of this page:
 
-- The module exports `languages` and `submit`, plus `choices` if it has `x-choices` fields. No `status`, `fetch`, `reconcile` or `cancel`, and `capabilities.cancel` is `false`.
+- The module requires `languages` and `submit`, plus `choices` if it has `x-choices` fields. `status`, `fetch`, and `reconcile` are optional, but the host does not call them for inline delivery and the conformance suite skips their lifecycle scenarios. `cancel` is not allowed, and `capabilities.cancel` must be `false`.
 - `submit` validates every source and target first, then translates. Each item is translated into each target with `mapLimit`, so the vendor calls stay bounded. Stop at the first failure and name the item and target in the error.
 - There are no vendor files, so file naming, `duplicatePaths` and `jobName` don't apply. The job id in `jobs` is the `submissionKey`.
 - `state` is `{}` unless a later call needs something.
