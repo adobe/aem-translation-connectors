@@ -185,7 +185,7 @@ The `Connector` JSDoc type in [`src/contract.js`](src/contract.js) has every inp
 
 ### Inline delivery
 
-Every connector uses `async` delivery unless its manifest sets `capabilities.delivery` to `inline`. The rest of this README describes `async` delivery.
+Every connector uses `async` delivery unless its manifest sets `capabilities.delivery` to `inline`.
 
 Use `inline` delivery when the response to the vendor's translate request contains the translated text, and the vendor returns no job or document id that a later request could use to check status or download the result. Machine translation APIs, such as Google Cloud Translation `translateText`, work this way. If the vendor returns such an id, use `async`.
 
