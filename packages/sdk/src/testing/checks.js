@@ -12,7 +12,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import {
-  ITEM_STATUSES, LIMITS, OPTIONAL_METHODS, REQUIRED_METHODS,
+  ASYNC_REQUIRED_METHODS, INLINE_REQUIRED_METHODS, ITEM_STATUSES, LIMITS, OPTIONAL_METHODS,
 } from '../contract.js';
 import { ERROR_CODES, isErrorResult } from '../errors.js';
 import { choiceFields } from '../manifest.js';
@@ -20,6 +20,7 @@ import { choiceFields } from '../manifest.js';
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isString = (v) => typeof v === 'string' && v.length > 0;
 const isStringArray = (v) => Array.isArray(v) && v.every(isString);
+const isInline = (manifest) => manifest?.capabilities?.delivery === 'inline';
 
 /**
  * @param {object} connector The module's default export.
@@ -31,10 +32,15 @@ export function checkModule(connector, manifest) {
     return ['the default export must be an object'];
   }
   const errors = [];
-  REQUIRED_METHODS
+  const required = isInline(manifest) ? INLINE_REQUIRED_METHODS : ASYNC_REQUIRED_METHODS;
+  const optional = [
+    ...ASYNC_REQUIRED_METHODS.filter((name) => !required.includes(name)),
+    ...OPTIONAL_METHODS,
+  ];
+  required
     .filter((name) => typeof connector[name] !== 'function')
     .forEach((name) => errors.push(`${name} must be a function`));
-  OPTIONAL_METHODS
+  optional
     .filter((name) => name in connector && typeof connector[name] !== 'function')
     .forEach((name) => errors.push(`${name} must be a function when present`));
   const hasCancel = typeof connector.cancel === 'function';
@@ -130,7 +136,13 @@ export function checkLanguages(result) {
     : [`pairs[${i}] must be { source, targets: [lang] }`]));
 }
 
-export function checkSubmit(result, input) {
+/**
+ * @param {unknown} result
+ * @param {object} input The submit input.
+ * @param {{ delivery?: 'async'|'inline' }} [opts] `inline` also checks the returned `items`.
+ * @returns {string[]}
+ */
+export function checkSubmit(result, input, { delivery = 'async' } = {}) {
   const failed = unexpectedError(result);
   if (failed.length) {
     return failed;
@@ -139,6 +151,49 @@ export function checkSubmit(result, input) {
     return ['result must be an object'];
   }
   const errors = checkState(result.state, input.items);
+  if (delivery === 'inline') {
+    if (!Array.isArray(result.items)) {
+      errors.push('items must be an array for inline delivery');
+    } else {
+      const ids = input.items.filter(({ kind }) => kind !== 'external').map(({ id }) => id);
+      const counts = new Map();
+      result.items.forEach((item, i) => {
+        if (!isObject(item)) {
+          errors.push(`items[${i}] must be an object`);
+          return;
+        }
+        if (!ids.includes(item.id)) {
+          errors.push(`items[${i}] has id ${item.id}, which was not requested`);
+        }
+        if (!input.targets.includes(item.lang)) {
+          errors.push(input.targets.length === 1
+            ? `items[${i}] has lang ${item.lang}, expected ${input.targets[0]}`
+            : `items[${i}] has lang ${item.lang}, which was not requested`);
+        }
+        const isHtml = typeof item.html === 'string';
+        const isUrl = isString(item.url) && isString(item.contentType);
+        if (isHtml === isUrl) {
+          errors.push(`items[${i}] must have either html, or url and contentType`);
+        }
+        const key = `${item.id}\n${item.lang}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      });
+      ids.forEach((id) => input.targets.forEach((lang) => {
+        const count = counts.get(`${id}\n${lang}`) ?? 0;
+        if (count === 0) {
+          errors.push(`items has no translation of ${id} to ${lang}`);
+        } else if (count > 1) {
+          errors.push(`items has ${count} translations of ${id} to ${lang}`);
+        }
+      }));
+      const bytes = new TextEncoder().encode(JSON.stringify(result.items)).length;
+      if (bytes > LIMITS.egressBodyBytes) {
+        errors.push(`items are ${bytes} bytes, over the ${LIMITS.egressBodyBytes} byte cap`);
+      }
+    }
+  } else if ('items' in result) {
+    errors.push('items are only allowed for inline delivery');
+  }
   if (!Array.isArray(result.jobs) || !result.jobs.length) {
     return [...errors, 'jobs must be a non-empty array'];
   }
@@ -212,7 +267,7 @@ export function checkFetch(result, { lang, ids, items = [] }) {
     if (!ids.includes(item.id)) {
       errors.push(`items[${i}] has id ${item.id}, which was not requested`);
     }
-    if (item.lang !== lang) {
+    if (![lang].includes(item.lang)) {
       errors.push(`items[${i}] has lang ${item.lang}, expected ${lang}`);
     }
     const isHtml = typeof item.html === 'string';

@@ -30,6 +30,22 @@ Copy `package.json` scripts and mocha settings from `connectors/smartling/packag
 - `egressHeaders` lists a request header only when the vendor API needs it and it is not a default (`accept`, `accept-language`, `content-type`, `if-match`, `if-none-match`, `if-modified-since`). Leave the field out otherwise.
 - `capabilities.maxBatchItems`: pick a number that one `submit` call can upload, and one `status` call can check, within the 15 s limit. Measure it live in the vendor sandbox, and check it again through the local gateway (see [testing.md](testing.md#through-the-gateway)). Set `maxBatchBytes` to the vendor's real limit if it's below the SDK maximum.
 - `capabilities.cancel` is `true` only if the module exports `cancel`, and the vendor's guidelines allow it.
+- `capabilities.delivery` defaults to `async`. Leave it out for any vendor that returns a job or document id to check later. Set it to `inline` only when the response to the vendor's translate request contains the translated text and the vendor returns no job or document id.
+
+## Inline connectors
+
+An `inline` connector translates during `submit` and returns the translations as `items`: exactly one result for every source item and target language combination.
+
+`inline` here means the translations arrive in the `submit` response rather than through a later `fetch` call.
+
+The rules are in the [SDK README](../../../../packages/sdk/README.md#inline-delivery). Compared with the rest of this page:
+
+- The module requires `languages` and `submit`, plus `choices` if it has `x-choices` fields. `status`, `fetch`, and `reconcile` are optional, but the host does not call them for inline delivery and the conformance suite skips their lifecycle scenarios. `cancel` is not allowed, and `capabilities.cancel` must be `false`.
+- `submit` validates every source and target first, then translates. Each item is translated into each target with `mapLimit`, so the vendor calls stay bounded. Stop at the first failure and name the item and target in the error.
+- There are no vendor files, so file naming, `duplicatePaths` and `jobName` don't apply. The job id in `jobs` is the `submissionKey`.
+- `state` is `{}` unless a later call needs something.
+- `maxBatchItems` must let one `submit` translate every item into every target within 15 s. Measure it live.
+- In the README, the Mapping rows for Batches, File URI, Status, Cancel and Reconcile say what inline delivery replaces them with.
 
 ## Order of sections in `src/connector.js`
 

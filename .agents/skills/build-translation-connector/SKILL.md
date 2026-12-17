@@ -53,6 +53,7 @@ Copy this checklist and tick it as you go:
 Follow [references/intake.md](references/intake.md). Fill in [assets/intake-report.md](assets/intake-report.md). Ask the user, one question at a time:
 
 - Vendor name, API docs link, and a vendor sandbox account. If the user has no account yet, stop here and tell them to get one from the vendor. Don't run the feasibility check from docs alone.
+- Whether the vendor translates instantly in the request (`inline`) or keeps a job to check later (`async`).
 - Whether human review sits between "translated" and "done".
 - Whether vendor guidelines restrict anything, such as connector-initiated cancel.
 
@@ -60,7 +61,7 @@ The verdict is **Go** or **No-go**. On No-go, stop. Tell the user which requirem
 
 ### 2. Map the API to the methods
 
-Fill in the intake report's operation map: for `languages`, `submit`, `status`, `fetch`, and the optional `cancel`, `reconcile` and `choices`, record the vendor endpoints, the ids they return and their states. Where the vendor keeps ids (per file, per language, per job) decides what goes in `state`.
+Fill in the intake report's operation map: for `async` delivery, map `languages`, `submit`, `status`, `fetch`, and the optional `cancel` and `reconcile`. For `inline` delivery, map `languages` and `submit`; `status`, `fetch`, and `reconcile` are optional but not called by the host, and `cancel` is not allowed. In either mode, map `choices` when an option field has `x-choices: true`. Record the vendor endpoints, the ids they return and their states. Where the vendor keeps ids (per file, per language, per job) decides what goes in `state`.
 
 ### 3. Probe the vendor API live
 

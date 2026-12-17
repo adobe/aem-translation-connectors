@@ -73,6 +73,15 @@ describe('checkModule', () => {
   it('rejects a non-object export', () => {
     assert.deepStrictEqual(checkModule(fn, {}), ['the default export must be an object']);
   });
+
+  it('needs only languages and submit for inline delivery', () => {
+    const inline = { capabilities: { ...caps, delivery: 'inline' } };
+    assert.deepStrictEqual(checkModule({ languages: fn, submit: fn }, inline), []);
+    assert.deepStrictEqual(checkModule({ languages: fn, submit: fn, fetch: 1 }, inline), [
+      'fetch must be a function when present',
+    ]);
+    assert.deepStrictEqual(checkModule({ languages: fn }, inline), ['submit must be a function']);
+  });
 });
 
 describe('checkState', () => {
@@ -158,6 +167,82 @@ describe('checkSubmit', () => {
       'no job covers target fr',
     ]);
   });
+
+  it('rejects items from an async connector', () => {
+    const result = { state: {}, jobs: [{ id: 'j1', targets: ['de', 'fr'] }], items: [] };
+    assert.deepStrictEqual(checkSubmit(result, input), ['items are only allowed for inline delivery']);
+  });
+
+  describe('inline delivery', () => {
+    const inline = { delivery: 'inline' };
+    const inlineInput = {
+      items: [{ id: 'p1', html: '' }, { id: 'p2', html: '' }, { id: 'x1', kind: 'external' }],
+      targets: ['de', 'fr'],
+    };
+    const jobs = [{ id: 'sub-1', targets: ['de', 'fr'] }];
+    const all = () => ['p1', 'p2'].flatMap((id) => ['de', 'fr'].map((lang) => ({ id, lang, html: `<p>${id} ${lang}</p>` })));
+
+    it('accepts one translation per item and target', () => {
+      const result = { state: {}, jobs, items: all() };
+      assert.deepStrictEqual(checkSubmit(result, inlineInput, inline), []);
+    });
+
+    it('requires items', () => {
+      assert.deepStrictEqual(checkSubmit({ state: {}, jobs }, inlineInput, inline), [
+        'items must be an array for inline delivery',
+      ]);
+    });
+
+    it('still checks jobs when inline items are missing', () => {
+      assert.deepStrictEqual(checkSubmit({ state: {} }, inlineInput, inline), [
+        'items must be an array for inline delivery',
+        'jobs must be a non-empty array',
+      ]);
+    });
+
+    it('reports non-object items and an incorrect single target', () => {
+      const singleInput = { items: [{ id: 'p1', html: '' }], targets: ['de'] };
+      const result = {
+        state: {},
+        jobs: [{ id: 'sub-1', targets: ['de'] }],
+        items: [null, { id: 'p1', lang: 'fr', html: '' }],
+      };
+      assert.deepStrictEqual(checkSubmit(result, singleInput, inline), [
+        'items[0] must be an object',
+        'items[1] has lang fr, expected de',
+        'items has no translation of p1 to de',
+      ]);
+    });
+
+    it('reports missing, duplicate, and unrequested translations', () => {
+      const items = [
+        ...all().slice(1),
+        { id: 'p2', lang: 'fr', html: '<p>again</p>' },
+        { id: 'p9', lang: 'es', html: '' },
+        { id: 'p1', lang: 'fr' },
+      ];
+      assert.deepStrictEqual(checkSubmit({ state: {}, jobs, items }, inlineInput, inline), [
+        'items[4] has id p9, which was not requested',
+        'items[4] has lang es, which was not requested',
+        'items[5] must have either html, or url and contentType',
+        'items has no translation of p1 to de',
+        'items has 2 translations of p1 to fr',
+        'items has 2 translations of p2 to fr',
+      ]);
+    });
+
+    it('accepts items at exactly 10 MiB and rejects one byte over', () => {
+      const items = all();
+      items[0].html = '';
+      const overhead = new TextEncoder().encode(JSON.stringify(items)).length;
+      items[0].html = 'x'.repeat(10 * 1024 * 1024 - overhead);
+      assert.deepStrictEqual(checkSubmit({ state: {}, jobs, items }, inlineInput, inline), []);
+      items[0].html += 'x';
+      assert.deepStrictEqual(checkSubmit({ state: {}, jobs, items }, inlineInput, inline), [
+        'items are 10485761 bytes, over the 10485760 byte cap',
+      ]);
+    });
+  });
 });
 
 describe('checkStatus', () => {
@@ -191,6 +276,12 @@ describe('checkStatus', () => {
 
 describe('checkFetch', () => {
   const ctx = { lang: 'de', ids: ['p1', 'a1'] };
+
+  it('does not require complete or duplicate-free coverage', () => {
+    assert.deepStrictEqual(checkFetch({ state: {}, items: [] }, ctx), []);
+    const item = { id: 'p1', lang: 'de', html: '<p>Hallo</p>' };
+    assert.deepStrictEqual(checkFetch({ state: {}, items: [item, item] }, ctx), []);
+  });
 
   it('accepts html and url items', () => {
     const result = {

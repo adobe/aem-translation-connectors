@@ -159,3 +159,74 @@ describe('conformance with a connector folder', () => {
     assert.strictEqual(results['has a valid manifest'], 'pass');
   });
 });
+
+const INLINE_SOURCE = `const API = '${API}';
+export default {
+  async languages() {
+    return { pairs: 'any' };
+  },
+  async submit({ items, targets, submissionKey }, host) {
+    const res = await host.message({ type: 'egress', url: API + '/translate' });
+    if (res.error) {
+      return res;
+    }
+    const { text } = JSON.parse(res.body);
+    return {
+      state: {},
+      jobs: [{ id: submissionKey, targets }],
+      items: items.flatMap(({ id }) => targets.map((lang) => ({ id, lang, html: text }))),
+    };
+  },
+};
+`;
+
+describe('conformance with an inline connector folder', () => {
+  let dir;
+
+  before(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'connector-inline-'));
+    await mkdir(join(dir, 'src'));
+    await mkdir(join(dir, 'test', 'fixtures'), { recursive: true });
+    await writeFile(join(dir, 'connector.json'), JSON.stringify({
+      ...MANIFEST,
+      id: 'inline',
+      auth: { profile: 'platform-credential' },
+      capabilities: { ...MANIFEST.capabilities, delivery: 'inline' },
+    }));
+    await writeFile(join(dir, 'package.json'), JSON.stringify({ version: '1.0.0' }));
+    await writeFile(join(dir, 'src', 'connector.js'), INLINE_SOURCE);
+    await buildConnector({ dir });
+    await writeFile(join(dir, 'test', 'fixtures', 'submit.json'), JSON.stringify(fixture('/translate', { text: '<p>Hallo</p>' })));
+  });
+
+  after(async () => {
+    await rm(dir, { recursive: true });
+  });
+
+  it('checks the built bundle with only languages and submit', async () => {
+    const results = await run({
+      dir,
+      scenarios: {
+        languages: { interactions: [] },
+        submit: {
+          fixture: 'submit',
+          input: {
+            title: 't',
+            items: [{
+              id: 'p1', kind: 'html', html: '<p>Hi</p>', path: '/', sourceLang: 'en',
+            }],
+            targets: ['de'],
+            submissionKey: 'k1',
+          },
+        },
+      },
+    });
+    assert.deepStrictEqual(results, {
+      'has a valid manifest': 'pass',
+      'exports the contract methods': 'pass',
+      'uses no banned globals': 'pass',
+      languages: 'pass',
+      submit: 'pass',
+    });
+  });
+});

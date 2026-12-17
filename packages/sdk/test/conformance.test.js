@@ -209,6 +209,60 @@ describe('conformance', () => {
     assert.strictEqual(results['methods > fetch'], 'pass');
   });
 
+  describe('inline delivery', () => {
+    const inlineManifest = {
+      ...manifest,
+      capabilities: { ...manifest.capabilities, cancel: false, delivery: 'inline' },
+    };
+
+    function inlineConnector(translate = (items, targets) => items
+      .flatMap(({ id }) => targets.map((lang) => ({ id, lang, html: `<p>${id} ${lang}</p>` })))) {
+      return {
+        async languages(_, host) {
+          const res = await json(host, 'GET', '/languages');
+          return res.error ? res : { pairs: res.pairs };
+        },
+        async submit({ items, targets, submissionKey }, host) {
+          await json(host, 'POST', '/translate', { count: items.length });
+          return {
+            state: {}, jobs: [{ id: submissionKey, targets }], items: translate(items, targets),
+          };
+        },
+      };
+    }
+
+    function inlineScenarios() {
+      const scenarios = makeScenarios();
+      scenarios.submit.interactions = [ok('/translate', {}, 'POST', { count: 1 })];
+      delete scenarios.status;
+      delete scenarios.fetch;
+      delete scenarios.cancel;
+      delete scenarios.reconcile;
+      return scenarios;
+    }
+
+    it('checks the translations from submit and skips status, fetch, and reconcile', async () => {
+      assert.deepStrictEqual(await run({
+        manifest: inlineManifest, connector: inlineConnector(), scenarios: inlineScenarios(),
+      }), {
+        'module > has a valid manifest': 'pass',
+        'module > exports the contract methods': 'pass',
+        'methods > languages': 'pass',
+        'methods > submit': 'pass',
+        'errors > languages: bad key': 'pass',
+      });
+    });
+
+    it('fails when submit leaves out a translation', async () => {
+      const results = await run({
+        manifest: inlineManifest,
+        connector: inlineConnector(() => []),
+        scenarios: inlineScenarios(),
+      });
+      assert.strictEqual(results['methods > submit'], 'items has no translation of p1 to de');
+    });
+  });
+
   it('fails when state carries content', async () => {
     const connector = makeConnector({
       async submit({ items, targets }, host) {
