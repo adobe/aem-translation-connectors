@@ -147,8 +147,12 @@ describe('validateManifest', () => {
 
   it('requires an https tokenUrl for token profiles', () => {
     const egressHosts = ['api.example.com', 'auth.example.com'];
-    ['oauth-client-credentials', 'oauth-password'].forEach((profile) => {
-      const credentials = [{ name: 'clientId', required: true }, { name: 'clientSecret', required: true }];
+    const names = {
+      'oauth-client-credentials': ['clientId', 'clientSecret'],
+      'oauth-password': ['clientId', 'clientSecret', 'username', 'password'],
+    };
+    Object.entries(names).forEach(([profile, list]) => {
+      const credentials = list.map((name) => ({ name, required: true }));
       const missing = validateManifest(manifest({ auth: { profile, credentials } })).errors;
       assert.deepStrictEqual(missing, ["/auth must have required property 'tokenUrl'"], profile);
       const http = { profile, credentials, tokenUrl: 'http://auth.example.com/token' };
@@ -221,6 +225,114 @@ describe('validateManifest', () => {
       assert.deepStrictEqual(validateManifest(clientCredentials(credentials)).errors, [
         "/auth/credentials/0 must have required property 'required'",
         '/auth/credentials/1/required must be equal to constant',
+      ]);
+    });
+  });
+
+  describe('oauth-password', () => {
+    const NAMES = ['clientId', 'clientSecret', 'username', 'password'];
+    const required = (names) => names.map((name) => ({ name, required: true }));
+    const password = (auth, egressHosts = ['api.example.com', 'auth.example.com']) => baseManifest({
+      egressHosts,
+      auth: {
+        profile: 'oauth-password',
+        tokenUrl: 'https://auth.example.com/oauth/token',
+        credentials: required(NAMES),
+        ...auth,
+      },
+    });
+    const perSite = (auth) => password({
+      tokenUrl: 'https://{{host}}/oauth/token',
+      credentials: required([...NAMES, 'host']),
+      ...auth,
+    }, ['*.transperfect.com']);
+
+    it('accepts the four credentials in any order', () => {
+      const credentials = required(['password', 'username', 'clientSecret', 'clientId']);
+      assert.deepStrictEqual(validateManifest(password({ credentials })).errors, []);
+    });
+
+    it('requires all four credentials', () => {
+      const credentials = required(['clientId', 'clientSecret', 'username']);
+      assert.deepStrictEqual(validateManifest(password({ credentials })).errors, [
+        '/auth/credentials must NOT have fewer than 4 items',
+      ]);
+    });
+
+    it('rejects other credential names', () => {
+      const credentials = required(['clientId', 'clientSecret', 'user', 'password']);
+      assert.deepStrictEqual(validateManifest(password({ credentials })).errors, [
+        '/auth/credentials/2/name must be equal to one of the allowed values',
+      ]);
+    });
+
+    it('requires every credential to be required', () => {
+      const credentials = [...required(NAMES.slice(0, 3)), { name: 'password', required: false }];
+      assert.deepStrictEqual(validateManifest(password({ credentials })).errors, [
+        '/auth/credentials/3/required must be equal to constant',
+      ]);
+    });
+
+    it('rejects a host credential without {{host}} in tokenUrl', () => {
+      const credentials = required([...NAMES, 'host']);
+      assert.deepStrictEqual(validateManifest(password({ credentials })).errors, [
+        '/auth/credentials must NOT have more than 4 items',
+        '/auth/credentials/4/name must be equal to one of the allowed values',
+      ]);
+    });
+
+    it('accepts {{host}} as the whole tokenUrl host with a host credential', () => {
+      assert.deepStrictEqual(validateManifest(perSite()).errors, []);
+      const m = perSite();
+      m.egressHosts = ['gl2.transperfect.com'];
+      assert.deepStrictEqual(validateManifest(m).errors, []);
+    });
+
+    it('requires a required host credential with {{host}}', () => {
+      assert.deepStrictEqual(validateManifest(perSite({ credentials: required(NAMES) })).errors, [
+        '/auth/credentials must NOT have fewer than 5 items',
+      ]);
+      const credentials = [...required(NAMES), { name: 'host' }];
+      assert.deepStrictEqual(validateManifest(perSite({ credentials })).errors, [
+        "/auth/credentials/4 must have required property 'required'",
+      ]);
+    });
+
+    it('rejects {{host}} that is not the whole host', () => {
+      [
+        'https://auth.{{host}}/oauth/token',
+        'https://{{host}}.example.com/oauth/token',
+        'https://{{host}}:8443/oauth/token',
+        'https://auth.example.com/{{host}}/token',
+        'https://{{host}}',
+        'https://{{host}}?x=1',
+        'https://{{host}}/oauth/{{host}}',
+      ].forEach((tokenUrl) => {
+        assert.deepStrictEqual(validateManifest(perSite({ tokenUrl })).errors, [
+          '/auth/tokenUrl may use {{host}} only once, as the whole host',
+        ], tokenUrl);
+      });
+    });
+
+    it('rejects other placeholders in tokenUrl', () => {
+      assert.deepStrictEqual(validateManifest(perSite({ tokenUrl: 'https://{{host}}/{{tenant}}/token' })).errors, [
+        '/auth/tokenUrl uses {{tenant}}; only {{host}} is allowed',
+      ]);
+      const tenant = password({ tokenUrl: 'https://auth.example.com/{{tenant}}/token' });
+      assert.deepStrictEqual(validateManifest(tenant).errors, [
+        '/auth/tokenUrl uses {{tenant}}; only {{host}} is allowed',
+      ]);
+    });
+
+    it('rejects {{host}} with other profiles', () => {
+      const auth = {
+        profile: 'oauth-client-credentials',
+        tokenUrl: 'https://{{host}}/oauth/token',
+        credentials: required(['clientId', 'clientSecret']),
+      };
+      const m = baseManifest({ egressHosts: ['*.example.com'], auth });
+      assert.deepStrictEqual(validateManifest(m).errors, [
+        '/auth/tokenUrl uses {{host}}, which only the oauth-password profile allows',
       ]);
     });
   });
