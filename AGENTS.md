@@ -21,5 +21,5 @@ npm test
 ## Rules
 
 - Commits and PR titles use Conventional Commits, with the connector id or `sdk` as the scope. See [CONTRIBUTING.md](CONTRIBUTING.md).
-- semantic-release writes the changelogs. Never edit a `CHANGELOG.md` by hand.
+- semantic-release sets versions and writes the release notes. Never change `version` in a `package.json` by hand. See [Releases](CONTRIBUTING.md#releases).
 - Keep credentials and customer content out of the repo, including test fixtures.

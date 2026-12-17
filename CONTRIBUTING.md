@@ -37,6 +37,23 @@ Use [conventional commits](https://www.conventionalcommits.org/): `<type>(<scope
 
 The repo merges with squash. The PR title becomes the commit on `main`, so it must follow the same format.
 
+## Releases
+
+Each package releases on its own when a merge to `main` changes files in its folder. The `Release` job runs semantic-release in each workspace, the SDK first. For each package with a releasable commit, it:
+
+1. picks the version from the commit types;
+2. pushes a tag `<package-name>-v<version>`, for example `@adobe/aem-translation-connector-smartling-v1.2.0`;
+3. builds and publishes the package to npm with provenance;
+4. creates a GitHub release with the notes.
+
+The `version` in each `package.json` stays as it is in Git. npm and the tags hold the released versions. `connectors/sample` is private and never releases.
+
+A connector bundle includes the SDK code it uses. An SDK release does not release the connectors. A connector picks up an SDK fix in its next release.
+
+If a release fails after the tag is pushed, check npm before you change anything. A rerun skips a version that already has a tag. If npm doesn't have the version, a maintainer publishes the tagged commit by hand.
+
+A new `@adobe` package goes to npm staged publishing on its first publish. npm shows the placeholder `0.0.0-stage` until a package maintainer approves the version on npmjs.com.
+
 ## Connector changes
 
 To add or change a connector, follow the [build-translation-connector skill](.agents/skills/build-translation-connector/SKILL.md). It covers the steps, the review rules, and the versioning rules. People and coding agents both use it.
