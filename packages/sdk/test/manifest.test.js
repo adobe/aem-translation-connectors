@@ -148,7 +148,7 @@ describe('validateManifest', () => {
   it('requires an https tokenUrl for token profiles', () => {
     const egressHosts = ['api.example.com', 'auth.example.com'];
     ['oauth-client-credentials', 'oauth-password'].forEach((profile) => {
-      const credentials = [{ name: 'id' }, { name: 'secret' }];
+      const credentials = [{ name: 'clientId', required: true }, { name: 'clientSecret', required: true }];
       const missing = validateManifest(manifest({ auth: { profile, credentials } })).errors;
       assert.deepStrictEqual(missing, ["/auth must have required property 'tokenUrl'"], profile);
       const http = { profile, credentials, tokenUrl: 'http://auth.example.com/token' };
@@ -162,7 +162,7 @@ describe('validateManifest', () => {
   it('requires the tokenUrl host to be an egress host', () => {
     const auth = {
       profile: 'oauth-client-credentials',
-      credentials: [{ name: 'id' }],
+      credentials: [{ name: 'clientId', required: true }, { name: 'clientSecret', required: true }],
       tokenUrl: 'https://auth.example.com/token',
     };
     assert.deepStrictEqual(validateManifest(manifest({ auth })).errors, [
@@ -170,6 +170,59 @@ describe('validateManifest', () => {
     ]);
     const wildcard = manifest({ auth, egressHosts: ['*.example.com'] });
     assert.strictEqual(validateManifest(wildcard).valid, true);
+  });
+
+  describe('oauth-client-credentials', () => {
+    const egressHosts = ['api.example.com', 'auth.example.com'];
+    const clientCredentials = (credentials) => baseManifest({
+      egressHosts,
+      auth: { profile: 'oauth-client-credentials', tokenUrl: 'https://auth.example.com/token', credentials },
+    });
+
+    it('accepts clientId and clientSecret in any order', () => {
+      const credentials = [{ name: 'clientSecret', required: true }, { name: 'clientId', required: true }];
+      assert.deepStrictEqual(validateManifest(clientCredentials(credentials)).errors, []);
+    });
+
+    it('requires both credentials', () => {
+      assert.deepStrictEqual(validateManifest(clientCredentials([{ name: 'clientId', required: true }])).errors, [
+        '/auth/credentials must NOT have fewer than 2 items',
+      ]);
+    });
+
+    it('rejects other credential names', () => {
+      const credentials = [{ name: 'clientId', required: true }, { name: 'secret', required: true }];
+      assert.deepStrictEqual(validateManifest(clientCredentials(credentials)).errors, [
+        '/auth/credentials/1/name must be equal to one of the allowed values',
+      ]);
+    });
+
+    it('rejects a third credential', () => {
+      const credentials = [
+        { name: 'clientId', required: true },
+        { name: 'clientSecret', required: true },
+        { name: 'audience', required: true },
+      ];
+      assert.deepStrictEqual(validateManifest(clientCredentials(credentials)).errors, [
+        '/auth/credentials must NOT have more than 2 items',
+        '/auth/credentials/2/name must be equal to one of the allowed values',
+      ]);
+    });
+
+    it('rejects a repeated name', () => {
+      const credentials = [{ name: 'clientId', required: true }, { name: 'clientId', required: true }];
+      assert.deepStrictEqual(validateManifest(clientCredentials(credentials)).errors, [
+        '/auth/credentials must NOT have duplicate items (items ## 0 and 1 are identical)',
+      ]);
+    });
+
+    it('requires both credentials to be required', () => {
+      const credentials = [{ name: 'clientId' }, { name: 'clientSecret', required: false }];
+      assert.deepStrictEqual(validateManifest(clientCredentials(credentials)).errors, [
+        "/auth/credentials/0 must have required property 'required'",
+        '/auth/credentials/1/required must be equal to constant',
+      ]);
+    });
   });
 
   describe('choice fields', () => {

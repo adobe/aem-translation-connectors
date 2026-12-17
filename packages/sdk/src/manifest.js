@@ -55,6 +55,21 @@ function forProfiles(profiles, then) {
   return { if: { properties: { profile: { enum: profiles } } }, then };
 }
 
+function fixedCredentials(names) {
+  return {
+    properties: {
+      credentials: {
+        minItems: names.length,
+        maxItems: names.length,
+        items: {
+          required: ['name', 'required'],
+          properties: { name: { enum: names }, required: { const: true } },
+        },
+      },
+    },
+  };
+}
+
 const TOKEN_EXCHANGE_FIELDS = ['tokenRequest', 'tokenResponse', 'refresh'];
 
 const auth = {
@@ -122,6 +137,7 @@ const auth = {
       required: ['credentials', 'tokenUrl'],
     }),
     forProfiles(['token-exchange'], { required: ['tokenRequest'] }),
+    forProfiles(['oauth-client-credentials'], fixedCredentials(['clientId', 'clientSecret'])),
     forProfiles(['platform-credential', 'user-session'], {
       properties: { credentials: { maxItems: 0 } },
     }),
