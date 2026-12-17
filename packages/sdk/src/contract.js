@@ -40,6 +40,18 @@ export const AUTH_PROFILES = Object.freeze([
 
 export const HOST_MESSAGE_TYPES = Object.freeze(['egress', 'upload', 'log']);
 
+export const DEFAULT_EGRESS_HEADERS = Object.freeze([
+  'accept', 'accept-language', 'content-type', 'if-match', 'if-none-match', 'if-modified-since',
+]);
+
+export const FORBIDDEN_EGRESS_HEADERS = Object.freeze([
+  'authorization', 'proxy-authorization', 'cookie', 'host', 'content-length',
+  'connection', 'keep-alive', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade',
+  'forwarded', 'from', 'user-agent', 'x-real-ip', 'true-client-ip',
+]);
+
+export const FORBIDDEN_EGRESS_HEADER_PREFIXES = Object.freeze(['x-forwarded-', 'cf-']);
+
 export const ASYNC_REQUIRED_METHODS = Object.freeze(['languages', 'submit', 'status', 'fetch']);
 
 export const OPTIONAL_METHODS = Object.freeze(['reconcile', 'cancel', 'choices']);
@@ -198,7 +210,9 @@ export const LIMITS = Object.freeze({
  * @property {'egress'} type
  * @property {string} url Must be on an `egressHosts` host.
  * @property {string} [method]
- * @property {Record<string, string>} [headers]
+ * @property {Record<string, string>} [headers] Only `DEFAULT_EGRESS_HEADERS` and the
+ *   manifest's `egressHeaders`. The gateway rejects any other header with
+ *   `header-not-allowed`. It does not drop it. Values must not contain CR, LF or NUL.
  * @property {string} [body]
  * @property {'base64'} [bodyEncoding] For binary bodies such as zip or multipart.
  */
