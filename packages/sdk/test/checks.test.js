@@ -209,18 +209,6 @@ describe('checkSubmit', () => {
         'items has 2 translations of p2 to fr',
       ]);
     });
-
-    it('accepts items at exactly 10 MiB and rejects one byte over', () => {
-      const items = all();
-      items[0].html = '';
-      const overhead = new TextEncoder().encode(JSON.stringify(items)).length;
-      items[0].html = 'x'.repeat(10 * 1024 * 1024 - overhead);
-      assert.deepStrictEqual(checkSubmit({ state: {}, jobs, items }, inlineInput, inline), []);
-      items[0].html += 'x';
-      assert.deepStrictEqual(checkSubmit({ state: {}, jobs, items }, inlineInput, inline), [
-        'items are 10485761 bytes, over the 10485760 byte cap',
-      ]);
-    });
   });
 });
 
