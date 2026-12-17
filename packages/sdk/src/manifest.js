@@ -59,9 +59,11 @@ function fixedCredentials(names) {
   return {
     properties: {
       credentials: {
+        type: 'array',
         minItems: names.length,
         maxItems: names.length,
         items: {
+          type: 'object',
           required: ['name', 'required'],
           properties: { name: { enum: names }, required: { const: true } },
         },
@@ -69,6 +71,11 @@ function fixedCredentials(names) {
     },
   };
 }
+
+const PASSWORD_CREDENTIALS = ['clientId', 'clientSecret', 'username', 'password'];
+
+const HOST_PLACEHOLDER = '\\{\\{host\\}\\}';
+const HOST_TEMPLATE = new RegExp(`^https://${HOST_PLACEHOLDER}/`, 'u');
 
 const TOKEN_EXCHANGE_FIELDS = ['tokenRequest', 'tokenResponse', 'refresh'];
 
@@ -138,6 +145,11 @@ const auth = {
     }),
     forProfiles(['token-exchange'], { required: ['tokenRequest'] }),
     forProfiles(['oauth-client-credentials'], fixedCredentials(['clientId', 'clientSecret'])),
+    forProfiles(['oauth-password'], {
+      if: { required: ['tokenUrl'], properties: { tokenUrl: { type: 'string', pattern: HOST_PLACEHOLDER } } },
+      then: fixedCredentials([...PASSWORD_CREDENTIALS, 'host']),
+      else: fixedCredentials(PASSWORD_CREDENTIALS),
+    }),
     forProfiles(['platform-credential', 'user-session'], {
       properties: { credentials: { maxItems: 0 } },
     }),
@@ -200,8 +212,32 @@ function hostnameOf(url) {
   }
 }
 
-function checkAuthHosts({ auth: { tokenUrl, refresh }, egressHosts }, errors) {
-  [['/auth/tokenUrl', tokenUrl], ['/auth/refresh/url', refresh?.url]]
+const ANY_PLACEHOLDER = /\{\{(.*?)\}\}/g;
+
+function checkTokenUrl({ auth: { profile, tokenUrl } }, errors) {
+  const names = [...(tokenUrl ?? '').matchAll(ANY_PLACEHOLDER)].map(([, name]) => name);
+  if (names.length === 0) {
+    return true;
+  }
+  names
+    .filter((name) => name !== 'host')
+    .forEach((name) => errors.push(`/auth/tokenUrl uses {{${name}}}; only {{host}} is allowed`));
+  const hosts = names.filter((name) => name === 'host').length;
+  if (hosts === 0) {
+    return false;
+  }
+  if (profile !== 'oauth-password') {
+    errors.push('/auth/tokenUrl uses {{host}}, which only the oauth-password profile allows');
+  } else if (hosts > 1 || !HOST_TEMPLATE.test(tokenUrl)) {
+    errors.push('/auth/tokenUrl may use {{host}} only once, as the whole host');
+  }
+  return false;
+}
+
+function checkAuthHosts(manifest, errors) {
+  const { auth: { tokenUrl, refresh }, egressHosts } = manifest;
+  const fixedTokenUrl = checkTokenUrl(manifest, errors) ? tokenUrl : undefined;
+  [['/auth/tokenUrl', fixedTokenUrl], ['/auth/refresh/url', refresh?.url]]
     .filter(([, url]) => url && !hostMatches(hostnameOf(url), egressHosts))
     .forEach(([path]) => errors.push(`${path} host is not in egressHosts`));
 }

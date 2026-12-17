@@ -54,7 +54,7 @@ connectors/{id}/
   | `basic` | two credentials: user, then password |
   | `token-exchange` | `tokenUrl` (https), credentials, `tokenRequest` |
   | `oauth-client-credentials` | `tokenUrl` (https), credentials `clientId` and `clientSecret` |
-  | `oauth-password` | `tokenUrl` (https), credentials |
+  | `oauth-password` | `tokenUrl` (https), credentials `clientId`, `clientSecret`, `username`, and `password`, plus `host` with a `{{host}}` tokenUrl |
   | `platform-credential`, `user-session` | no credentials |
 
   A `token-exchange` vendor with its own sign-in request can describe it with three more fields. The gateway signs in, caches the token, refreshes it, and adds it as a bearer token:
@@ -98,7 +98,50 @@ connectors/{id}/
 
   A vendor that needs more fields in the token request uses `token-exchange` with a JSON body. For example, Trados signs in through Auth0, which needs an `audience`.
 
-  How the gateway handles the token for `token-exchange` and `oauth-client-credentials`:
+  An `oauth-password` vendor uses the OAuth 2.0 password grant (RFC 6749 §4.3):
+
+  ```json
+  "auth": {
+    "profile": "oauth-password",
+    "tokenUrl": "https://auth.vendor.example.com/oauth/token",
+    "credentials": [
+      { "name": "clientId", "required": true },
+      { "name": "clientSecret", "required": true },
+      { "name": "username", "required": true },
+      { "name": "password", "required": true }
+    ]
+  }
+  ```
+
+  - The credentials must be exactly `clientId`, `clientSecret`, `username`, and `password`, all `required: true`. The gateway finds them by these names.
+  - To sign in, the gateway POSTs a form to `tokenUrl`: `grant_type=password&username=…&password=…`. The client goes in an HTTP Basic header (`client_secret_basic`). The gateway form-encodes `clientId` and `clientSecret` before it joins them, as RFC 6749 §2.3.1 says.
+  - It reads `access_token`, `expires_in`, and `refresh_token` from the JSON response.
+  - To refresh, it POSTs `grant_type=refresh_token&refresh_token=…` to the same `tokenUrl`, with the same Basic header. When the refresh fails, it signs in again.
+  - Do not set `tokenRequest`, `tokenResponse`, or `refresh`.
+
+  Some vendors use a different host for each customer, such as `gl2.transperfect.com` for GlobalLink. Put `{{host}}` in `tokenUrl` for that host, and declare a fifth credential, `host`:
+
+  ```json
+  "egressHosts": ["*.transperfect.com"],
+  "auth": {
+    "profile": "oauth-password",
+    "tokenUrl": "https://{{host}}/oauth/token",
+    "credentials": [
+      { "name": "clientId", "required": true },
+      { "name": "clientSecret", "required": true },
+      { "name": "username", "required": true },
+      { "name": "password", "required": true },
+      { "name": "host", "required": true }
+    ]
+  }
+  ```
+
+  - `{{host}}` is allowed only in an `oauth-password` `tokenUrl`, only once, and only as the whole host, followed by a path: `https://{{host}}/…`. No other `{{…}}` placeholder is allowed in `tokenUrl`.
+  - Declare `host`, with `required: true`, only when `tokenUrl` uses `{{host}}`.
+  - The gateway fills `{{host}}` from the site's stored `host` credential. The value is a plain DNS hostname, such as `gl2.transperfect.com`. Translation config writers set it with the other credentials. The gateway never takes the host from the request.
+  - The gateway checks the filled URL against `egressHosts`, like any other URL. List the hosts that sites may use, or a wildcard such as `*.transperfect.com`. The validator does not check the `tokenUrl` host itself.
+
+  How the gateway handles the token for `token-exchange`, `oauth-client-credentials`, and `oauth-password`:
 
   - It caches the token per org, config site, connector, and sealed credential.
   - Without `expiresIn`, it doesn't keep the token after the current call.
